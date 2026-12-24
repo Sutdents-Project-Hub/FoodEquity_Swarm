@@ -2,7 +2,7 @@
 
 **FoodEquity Swarm helps a food bank decide who gets meals first when a delivery goes wrong, and shows who would still be waiting.**
 
-The GenHacks 2026 demo follows one Toronto food-bank delivery day. Break a van, see the change in the map's plates, compare how three sharing rules distribute the same meals, review and approve the routes, and confirm a drop-off from the driver view. English and Traditional Chinese are available throughout.
+The GenHacks 2026 demo follows one Toronto food-bank delivery day. Break a van, see the change in the map's plates, compare how three sharing rules distribute the same meals, review and approve the routes, and confirm a drop-off from the driver view. On the demo day, 240 of 2,150 people are waiting before Van 2 breaks down. If nobody takes over its stops, 960 wait. Replanning brings that down to 432. English and Traditional Chinese are available throughout.
 
 ![FoodEquity Swarm's Toronto delivery map and site list](docs/images/today.jpg)
 
@@ -31,6 +31,6 @@ pnpm test:e2e
 
 ## Limits and evidence
 
-Toronto neighbourhood boundaries and profiles inform the map. Sites, demand, routes, cost, timing and delivery receipts are simulated. The demo does not dispatch real vehicles or store information about individual guests. Results charts read the recorded benchmark in `web/bench/results` and include cases where central planning serves more meals on time than van teamwork.
+Toronto neighbourhood boundaries and profiles inform the map ([Open Government Licence – Toronto](https://www.toronto.ca/city-government/data-research-maps/open-data/open-data-licence/)). Sites, demand, routes, cost, timing and delivery receipts are simulated. The demo does not dispatch real vehicles or store information about individual guests. Results charts read the recorded benchmark in `web/bench/results`. On average, central planning delivers 10 to 14 more meals on time per day than van teamwork, under every rule.
 
 [Web setup](web/README.md) · [Architecture](docs/architecture.md) · [Design](docs/design.md) · [Evaluation](docs/evaluation.md) · [Competition notes](docs/competition.md) · [Data and credits](docs/integrations.md)

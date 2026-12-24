@@ -13,18 +13,38 @@ Three rules × three routing methods × 200 seeded days, with every combination 
 - Cost per on-time meal. For the backup van, extra cost divided by extra on-time meals, shown as undefined when no meal is gained.
 - Stops changed for drivers, planning time, review rejections
 
-Report the mean, a 95% interval from paired bootstrap over days, and the days where a method lost. On small cases with up to seven stops, compare with an exhaustive search and report the gap.
+Report the mean, a 95% interval from paired bootstrap over days, and the days where a method lost. When the interval includes zero, the screen says there is no clear difference. On small cases with up to seven stops, compare with an exhaustive search and report the gap.
 
 Fix all parameters before the 200-day run and record them with the results. If parameters change afterwards, say so and rerun everything. `scripts/experiment` writes `web/bench/results/*.json`, and the Results screen reads those files. No number is typed by hand. Keep the full run under about one minute per worker by splitting seeds.
 
 ## Protocol 2 and the historical comparison
 
-Protocol 1 used one load per van and added 45 inspection minutes to a timed breakdown. On the reference seed, even a 60-minute breakdown left all three equal-share methods serving 1,415 meals. Normal unmet demand exceeded 40%. Across the 200 four-van days, Swarm delivered 4.705, 9.00 and 6.59 fewer on-time meals per day than Central under equal, low-income and welfare allocation, respectively. Under the equal rule, adding a backup van yielded 66.91 additional daily meals for Central and 84.315 for Swarm. The original parameters, daily outcomes, summary, exhaustive cases and timings remain in [protocol-1](../web/bench/protocol-1/).
+Protocol 1 used one load per van and added 45 inspection minutes to a timed breakdown. On the recorded reference day, all three equal-share methods served 1,415 meals. Normal unmet demand exceeded 40%. Across the 200 four-van days, Swarm delivered 4.705, 9.00 and 6.59 fewer on-time meals per day than Central under equal shares, low-income areas first and weighted shares, respectively. The equal-shares gap was within noise. Under the equal rule, adding a backup van yielded 66.91 additional daily meals for Central and 84.315 for Swarm. The original parameters, daily outcomes, summary, exhaustive cases and timings remain in [protocol-1](../web/bench/protocol-1/).
 
 Protocol 2 models a van with no repair estimate as out for the day, permits one depot reload per van, and keeps unavailable cargo out of dispatchable stock. Earlier opening and loading windows make a midday reload possible, while shorter first-batch lifetimes make delays consequential. Nominal batches total 1,830 meals and requests use 0.50% of the population before seeded variation. This puts the reference day near 10–20% unmet under normal operating conditions and makes lost fixed-route coverage visible. The models use the same search budget for Central and Swarm and the same stock and windows for all methods. The simulated daily budget is optional and left unset in the paired experiment to isolate routing and policy effects. Its rejection and retry behavior is tested separately.
 
 Every seed and method was rerun. The [protocol 2 results](../web/bench/results/) include the same-day demonstration matrix. The exhaustive reference retains its controlled single-load fixture with up to seven sites, two vans and one batch. Both the engine and enumerator use that fixture’s single-load limit.
 
+## What protocol 2 shows
+
+Four vans, 200 days, differences in on-time meals per day with 95% intervals. A person not reached on time is still waiting, and a meal that misses its person is thrown away, so the same differences apply to people waiting and meals discarded.
+
+| Rule | Van teamwork against fixed morning routes | Van teamwork against central planning |
+| --- | --- | --- |
+| Equal shares | +66.3 (48.5 to 86.0) | −14.1 (−25.7 to −1.9) |
+| Low-income areas first | +65.7 (47.0 to 84.8) | −10.6 (−19.9 to −1.3) |
+| Weighted shares | +115.2 (94.6 to 137.2) | −10.1 (−19.3 to −1.1) |
+
+- **Replanning helps.** Under equal shares it cut thrown-away meals from about 136 to 70 a day. Central planning reached about 55. Fixed morning routes hardly react: a van only adds a missed stop close to its last one. A real dispatcher would move more stops by phone, so the true gain would be smaller.
+- **Bidding does not beat one solver.** On average, central planning delivers 10 to 14 more meals on time per day than van teamwork, under every rule.
+- **The rule changes who waits more than how many.** Low-income areas first and equal shares deliver about the same total. The difference is within noise. Unmet low-income need is 3.1% against 16.3%.
+- **There is room to improve.** In three small cases checked against every possible plan, van teamwork was 90, 4 and 0 meals short of the best. Central planning was 35, 0 and 25 short.
+- **A fifth van is a costly way to add meals.** Depending on the rule and route method, it brought extra meals on 73 to 101 of the 200 days. Each extra meal cost about $4.50 to $8.40, against about $0.41 for an average meal.
+
+Costs cover vehicle and driver time only. Food, warehouse and staff costs are not included.
+
 ## What this cannot show
+
+The low-income group is an estimate from each neighbourhood's census rate, about 23% of requests. It stands in for whichever group a food bank chooses to put first. In a [2022 survey](https://www.dailybread.ca/wp-content/uploads/2023/06/DB-WhosHungryReport-2022-Digital-1.pdf), 96% of Toronto food bank clients lived below the poverty line, so a real food bank would pick a narrower group, such as families with young children.
 
 Requests, costs and travel times are simulated. Results compare methods under these assumptions and do not predict impact in Toronto.

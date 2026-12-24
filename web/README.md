@@ -1,6 +1,6 @@
 # FoodEquity Swarm web
 
-A browser-only delivery simulator. The Toronto map, comparison, review, driver view and recorded results each have a URL. Start by reporting that Van 2 broke down. Replan, compare the three sharing rules, review the plan and approve it, then confirm the driver's first drop-off. The English and Traditional Chinese interfaces share the same locally saved delivery day.
+A browser-only delivery simulator. The Toronto map, comparison, review, driver view and recorded results each have a URL. Start by reporting that Van 2 broke down, by picture or in one sentence. Replan, compare the three sharing rules, review the plan and approve it, then confirm the driver's first drop-off. The English and Traditional Chinese interfaces share the same locally saved delivery day.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open <http://localhost:5182>. The comparison shows all three rules under the selected routing method. Picking a rule during a disruption starts review with a CAD 450 spending limit. Review shows the two draft maps and their trade-off. Approve the revised dispatch, raise the limit to the first draft’s cost rounded up to the cent, or edit the limit manually. The driver can confirm all or part of the reserved meals and see the route plate fill. If the simulation is before the arrival time, confirmation advances it to that arrival first.
+Open <http://localhost:5182>. The comparison shows all three rules under the selected routing method, without a spending limit. **Replan delivery** and picking a rule both start review with a $450 spending limit. The limit is set low for the demo so that Review returns a plan. It is not a real budget. Review shows the two draft maps and their trade-off. Approve the revised plan, raise the limit to the first draft’s cost rounded up to the cent, or edit the limit manually. The driver can confirm all or part of the reserved meals and see the route plate fill. If the simulation is before the arrival time, confirmation advances it to that arrival first.
 
 ```sh
 pnpm lint
@@ -22,7 +22,7 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-The build writes static assets to `dist/`. Playwright manages its own preview server on port 5194 and injects a fake Responses upstream. For an alternate local dev port, use `pnpm dev --port 5195`.
+The build writes static assets to `dist/`. `dist/licenses.txt` holds the licences of the bundled packages. Playwright manages its own preview server on port 5194 and injects a fake Responses upstream. `e2e/demo.ts` computes the figures the tests expect from the engine and the recorded results. For an alternate local dev port, use `pnpm dev --port 5195`.
 
 ## Data and experiment
 
@@ -31,7 +31,7 @@ pnpm build:data
 pnpm experiment
 ```
 
-The data build needs Python 3 and curl. It downloads both official Toronto files into a temporary directory and writes the joined profiles, simplified GeoJSON, and source audit to `src/data/`. The source audit records the workbook rows, checks all 158 identifiers, and compares three original workbook cells per field with the generated data. Contains information licensed under the Open Government Licence – Toronto. [Source audit](src/data/sources.json)
+The data build needs Python 3 and curl. It downloads both official Toronto files into a temporary directory and writes the joined profiles, simplified GeoJSON, and source audit to `src/data/`. The source audit records the workbook rows, checks all 158 identifiers, and compares three original workbook cells per field with the generated data. Contains information licensed under the [Open Government Licence – Toronto](https://www.toronto.ca/city-government/data-research-maps/open-data/open-data-licence/). [Source audit](src/data/sources.json)
 
 The fixed experiment contract is in `bench/parameters.json`. The experiment runs all 18 configurations on the same 200 days. `bench/results/` contains paired confidence intervals, individual days, small exhaustive comparisons and measured timings. To verify deterministic content in a separate directory run `pnpm experiment --output /path/to/a/scratch/directory`. Timing depends on the machine and workload. [Experiment details](bench/README.md)
 

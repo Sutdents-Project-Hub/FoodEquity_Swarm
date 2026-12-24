@@ -1,6 +1,6 @@
 # Deployment
 
-Not deployed yet. The plan is a Vercel project named `foodequity-swarm` with root directory `web`, install `pnpm install --frozen-lockfile`, build `pnpm build` and output `dist`. The main flow needs no environment variables.
+Not deployed yet. The plan is a Vercel project named `foodequity-swarm` with root directory `web`, install `pnpm install --frozen-lockfile`, build `pnpm build` and output `dist`. The build also writes `licenses.txt` with the licences of the bundled packages and font, linked from the footer. The main flow needs no environment variables.
 
 ## Optional report reader
 
@@ -16,5 +16,11 @@ Only the report and known van IDs, site IDs and site names go to OpenAI. The req
 The function rejects cross-origin requests and enforces a per-instance limit of eight valid requests per minute. Configure a project-level hard spending limit before public deployment in OpenAI Project settings → Limits → Edit spend limit → Enforce a hard limit. The function's limits do not impose a project-wide cost ceiling.
 
 The browser flow has been exercised with a fake upstream. Run `pnpm model:check` from `web` when the server key is configured to measure three fixed examples. Live model quality and hosted Vercel behavior are unverified. Estimated cost uses input and output tokens from the response, including reasoning in output. For the default model under the documented rates, USD = (input tokens × 0.10 + output tokens × 0.50) ÷ 1,000,000. It excludes discounts and uses no estimate for an unpriced override.
+
+## Before sharing the link
+
+`og:image` in `web/index.html` is the relative path `/social-card.png`. Social networks need an absolute address, so change it to `https://<deployed-host>/social-card.png` and add `og:url` once the host is known.
+
+## Rollback
 
 To roll back, promote the previous Vercel deployment. The browser stores the simulation day locally.

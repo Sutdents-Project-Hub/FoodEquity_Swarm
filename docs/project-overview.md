@@ -20,19 +20,19 @@ People who receive food are never recorded. Agents work only with totals per sit
 
 1. **See the day.** A map of Toronto with vans, sites and meals.
 2. **Something goes wrong.** Pick a disruption, or type a message such as "Van 2 broke down, 40 minutes".
-3. **Compare who waits.** The same meals under three rules: equal shares, low-income households first, welfare weights. Three small maps show the unmet requests of each.
+3. **Compare who waits.** The same meals under three rules: equal shares, low-income areas first, weighted shares. Three small maps show the unmet requests of each, with the same three sites lettered on every map.
 4. **Approve.** The coordinator chooses the rule and approves the dispatch. Agents never dispatch by themselves.
 5. **Deliver.** Drivers confirm drops on a phone view. Unmet requests stay open for the next run and count in its priorities.
 
 ## The idea that sets it apart
 
-Route tools hide the ethical choice inside one "best" route. FoodEquity Swarm puts that choice in front of the person responsible, using the same meals, vans and day, and says what each extra on-time meal costs.
+Many route tools let you set priorities, but the choice sits in the settings. FoodEquity Swarm shows what each choice does, side by side, before anyone approves. It uses the same meals, vans and day, and says how many people wait, how many meals are thrown away and what the plan costs.
 
 ## Scope
 
 | Must work for the submission | Only if time remains | Out of scope |
 | --- | --- | --- |
-| Live map, five disruptions, three rules, three routing methods, review loop, approval, driver view, carried-over requests, experiment with backup van question, English and Traditional Chinese | Language model reading of messages, Hermes board sync, road distances from OpenStreetMap | Real dispatch, personal data, accounts, food safety certification |
+| Live map, five disruptions, three rules, three routing methods, review loop, approval, driver view, carried-over requests, experiment with backup van question, English and Traditional Chinese | Language model reading of messages, Hermes board sync, road distances from OpenStreetMap | Real dispatch, personal data, accounts, food safety certification, food temperature |
 
 ## Acceptance
 
@@ -42,3 +42,5 @@ Route tools hide the ethical choice inside one "best" route. FoodEquity Swarm pu
 - Meals are conserved. Delivered, late, discarded and undelivered add up to stock.
 - The app passes axe with no violations at 390, 768 and 1440 px, in both languages, and works by keyboard. The map has a list equivalent.
 - `lint`, `typecheck`, `test` and `build` pass. Playwright covers the main flow.
+
+Use-by times are simulated. The app does not track temperature, and cold food must stay at 4°C or below.

@@ -7,10 +7,11 @@ web/
   src/engine/      pure logic, seeded random numbers, no React
     model.ts       types and Zod schemas
     world.ts       sites, vans, stock, travel times, disruptions
-    policy.ts      equal shares, low income first, welfare weights
+    policy.ts      equal shares, low-income areas first, weighted shares
     routing.ts     fixed, central, swarm bidding and reloads
     review.ts      independent recalculation and limits
     coordinator.ts board, events and approval
+    forecast.ts    the plan before a setback, carried on unchanged, and replanned
     metrics.ts
   src/data/        generated Toronto data with source and date
   src/main.tsx     application shell and routes
@@ -21,21 +22,33 @@ web/
 
 ## Data
 
-- Neighbourhood shapes, population and low-income share (LIM-AT) come from the City of Toronto, 158 neighbourhoods, 2021 census, under the Open Government Licence – Toronto. `scripts/build-data` downloads, simplifies and records the source, licence, date and row used.
-- 24 delivery sites are **fictional** and placed inside real neighbourhoods. Their requests are simulated from population and low-income share. Never name a real organization.
+- Neighbourhood shapes, population and low-income share (LIM-AT) come from the City of Toronto, 158 neighbourhoods, 2021 census, under the [Open Government Licence – Toronto](https://www.toronto.ca/city-government/data-research-maps/open-data/open-data-licence/). Low-income rates use 2020 incomes, when pandemic benefits pushed the [national rate](https://www150.statcan.gc.ca/n1/daily-quotidien/220713/dq220713d-eng.htm) down to 11.1% from 14.4% in 2015. They likely understate need today. `scripts/build-data` downloads, simplifies and records the source, licence, date and row used.
+- 24 delivery sites are **fictional** and placed inside real neighbourhoods. Their requests are simulated from population and low-income share. The map carries a "Simulated sites" note. Never name a real organization.
 - Travel time is straight-line distance times a detour factor and a speed. It is an assumption, shown as one.
+
+## Assumptions against real food banks
+
+| Assumption | What we checked |
+| --- | --- |
+| A small fleet: four vans and 24 fictional sites | Far smaller than Toronto's real networks |
+| About 1,830 meals a day | Think of it as a prepared-meal run, not a full grocery delivery. Use-by times are simulated and temperature is not tracked. |
+| Daily requests are 0.5% of residents | Toronto's food bank visits average about 0.4% of residents a day |
+| 26 km/h | Slightly faster than [measured downtown traffic](https://globalnews.ca/news/11644993/toronto-traffic-report-2025), about 22.5 km/h |
+| Unmet requests move to the next run | At a real site that may be a week away |
+| Every trip starts from one depot | Pickups from donors are not modelled |
+| Low-income requests are counted separately | An estimate from each neighbourhood's census rate, about 23% of requests. It stands in for whichever group a food bank chooses to put first. In a [2022 survey](https://www.dailybread.ca/wp-content/uploads/2023/06/DB-WhosHungryReport-2022-Digital-1.pdf), 96% of Toronto food bank clients lived below the poverty line, so a real food bank would pick a narrower group, such as families with young children. |
 
 ## Browser interface
 
 | URL | Presentation and input |
 | --- | --- |
 | `/` | SVG Toronto map, forecast plates, disruption reports, and equivalent site and van lists |
-| `/compare` | Three reviewed forecasts for the same day and routing method, with rings where wait counts differ |
-| `/review` | Four illustrated stations, a moving plan document, a sequenced summary, draft maps and approval controls |
+| `/compare` | Three reviewed forecasts for the same day and routing method, without a spending limit. The three sites that differ most are lettered on every map and list. |
+| `/review` | Four illustrated stations that report their own figures, a moving plan document, draft maps, and two equal choices with their consequences |
 | `/drive/:van` | Next approved stop, single-van route, and a full or partial meal receipt that fills its plate |
 | `/results` | One benchmark question at a time, with a chart and data table |
 
-The UI worker computes normal, unchanged-route and replanned forecasts through the existing planner and reviewer. Animation shows those forecasts and replays recorded handoffs. The review UI uses the in-memory snapshots of drafts produced by the coordinator. Session replay rebuilds that evidence from the same commands. Forecast playback fills plates at scheduled arrival without advancing the engine clock. Receipt confirmation advances the simulation to the actual scheduled arrival when needed. The browser stores a replayable session and language preference locally. Changing language does not dispatch or reset any commands.
+The UI worker computes the forecast before a setback, the same plan carried on unchanged, and the replanned forecast. **Replan delivery** issues the same `plan` command Review uses, so Review continues with the plan already on Today. Animation shows those forecasts and replays recorded handoffs. The review UI uses the in-memory snapshots of drafts produced by the coordinator. Session replay rebuilds that evidence from the same commands. Forecast playback fills plates and counts down the headline at scheduled arrival without advancing the engine clock. Receipt confirmation advances the simulation to the actual scheduled arrival when needed. The browser stores a replayable session and language preference locally. Changing language does not dispatch or reset any commands.
 
 The app uses same-origin static assets, including the SVG geometry input and Lato. The map, secondary screens and benchmark summary load on demand. The public demo does not request either optional integration.
 
@@ -52,10 +65,24 @@ type Event = { seq; at; agent; type; taskId; data }   // append only, the UI ren
 ## Sharing rules
 
 1. **Equal shares.** One meal per site per round, skipping sites that have enough.
-2. **Low-income households first.** Fill low-income requests first, then the rest. Equal rounds within each step.
-3. **Welfare weights.** Give the next meal where its weighted benefit is highest. Low-income requests start with a higher weight, and weight falls as a group's needs are met. The starting weight is adjustable and visible.
+2. **Low-income areas first** (`low-income`). Fill the estimated low-income requests at every site first, then the rest. Equal rounds within each step.
+3. **Weighted shares** (`welfare`). Give the next meal where its weighted benefit is highest. Low-income requests start with a higher weight, and weight falls as a group's needs are met. The starting weight is adjustable and visible.
 
 A rule sets targets. Routing decides what can physically arrive, then left-over meals are shared again under the same rule.
+
+## What "plan unchanged" means
+
+`forecast.ts` takes the plan in force just before the latest setback and carries it on. Vans keep their stops, order and loads. Only the setback's own losses apply, and a driver skips a stop that has closed, whose meals have expired or that would overrun the shift.
+
+| Setback | What happens to the unchanged plan |
+| --- | --- |
+| Van breaks down | Nobody takes over its stops. With a repair time, it restarts late and skips what it can no longer make. |
+| Van runs late | It drives the same route late |
+| Road closes | The detour also delays later stops on the same van |
+| More guests | Loads stay the same, so the extra guests wait |
+| Extra meals arrive | No van collects them, so they are thrown away |
+
+People and meals are both conserved: served plus waiting equals requests, and delivered plus discarded equals stock. After several setbacks, the earlier ones count as already replanned. This is not the same as the experiment's fixed morning routes, which start from a geographic sequence without optimization.
 
 ## Routing methods
 
@@ -81,11 +108,11 @@ Every attempt uses the current disruption data. The first plan prioritizes feasi
 
 ## Coordinator and Hermes
 
-The in-app board uses the same states as the [Hermes Agent](https://github.com/NousResearch/hermes-agent) Kanban (MIT): ready, running, review, blocked, done. `pnpm hermes:sync <run.json>` copies a run onto a local Hermes installation through its command line. The app never claims to run Hermes in the browser.
+The in-app board uses five of the [Hermes Agent](https://github.com/NousResearch/hermes-agent) Kanban states (MIT): ready, running, review, blocked, done. `pnpm hermes:sync <run.json>` copies a run onto a local Hermes installation through its command line. The app never claims to run Hermes in the browser.
 
 ## Optional language model
 
-`GET /api/intake` reports whether the server has enabled the optional OpenAI reader. `POST` sends the coordinator’s message and the permitted van and site context to the Responses API. The server validates the strict schema, known IDs and stated quantities, then returns a proposed change or a question in the report’s language. The interface labels the reader, supports cancellation and always requires explicit confirmation. Built-in rules take over if the service is disabled or fails.
+`GET /api/intake` reports whether the server has enabled the optional OpenAI reader. `POST` sends the coordinator’s message and the permitted van and site context to the Responses API. The server validates the strict schema, known IDs and stated quantities, then returns a proposed change or a question in the report’s language. The interface labels the reader, supports cancellation and always requires explicit confirmation. Built-in rules take over if the service is disabled or fails. They ask only for the detail they are missing and offer one-tap answers when few are possible.
 
 The default model is `gpt-6-luna` with low reasoning effort. The 12-second call uses `store: false`. See [deployment](deployment.md) for privacy, spending controls and the live model check.
 

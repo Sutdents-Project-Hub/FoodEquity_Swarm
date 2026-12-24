@@ -11,9 +11,10 @@ Keys stay on the server. The app never sends anything without saying so on the p
 
 ## Credits to keep
 
-- City of Toronto Neighbourhoods and Neighbourhood Profiles, 158 model, 2021 census: contains information licensed under the Open Government Licence – Toronto
+- City of Toronto Neighbourhoods and Neighbourhood Profiles, 158 model, 2021 census: contains information licensed under the [Open Government Licence – Toronto](https://www.toronto.ca/city-government/data-research-maps/open-data/open-data-licence/)
 - React, Vite, Vite React plugin, Zod, ESLint, TypeScript ESLint, Vitest, tsx and DefinitelyTyped type definitions (MIT)
-- Lucide icon components (ISC); Lato via Fontsource (SIL OFL 1.1), served locally
+- Lucide icons (ISC, with parts from Feather, MIT); Lato via Fontsource (SIL OFL 1.1), served locally
+- Every build writes the full licence texts of the bundled packages and font to `licenses.txt`, linked from the footer
 - Playwright and TypeScript (Apache-2.0), Axe Playwright integration and Mapshaper (MPL-2.0), used in development
 - The SVG plates, vans, crates, scenario cards, favicon, and UI screenshots are project artwork. The map uses the credited Toronto boundaries and profile data.
 
