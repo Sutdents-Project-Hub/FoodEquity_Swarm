@@ -20,6 +20,7 @@ pnpm test
 pnpm build
 pnpm exec playwright install chromium
 pnpm test:e2e
+pnpm intake:check
 ```
 
 The build writes static assets to `dist/`. `dist/licenses.txt` holds the licences of the bundled packages. Playwright manages its own preview server on port 5194 and injects a fake Responses upstream. `e2e/demo.ts` computes the figures the tests expect from the engine and the recorded results. For an alternate local dev port, use `pnpm dev --port 5195`.
@@ -37,7 +38,7 @@ The fixed experiment contract is in `bench/parameters.json`. The experiment runs
 
 ## Optional integrations
 
-`GET /api/intake` reports capability and `POST` reads a report through the OpenAI Responses API when `OPENAI_API_KEY` is set in the server environment. The default is `gpt-6-luna` with low reasoning effort. Set `OPENAI_MODEL` for an override. Both Vite dev and preview read the optional `web/.env.local` file on the server. Built-in rules handle intake when the model is disabled, unavailable or times out. Both readers require a coordinator to confirm the result.
+`GET /api/intake` reports capability and `POST` reads a report through the OpenAI Responses API when `OPENAI_API_KEY` is set in the server environment. The default is `gpt-6-luna` with low reasoning effort. Set `OPENAI_MODEL` for an override. Both Vite dev and preview read the optional `web/.env.local` file on the server. Built-in rules handle intake when the model is disabled, unavailable, times out or returns something the message does not support. Both readers require a coordinator to confirm the result. `pnpm intake:check` scores the built-in rules on recorded sentences without calling a model. [How it is measured](../docs/evaluation.md#reading-a-one-sentence-report)
 
 When enabled, the interface discloses that the report goes to OpenAI. The server sends the typed report plus van and site identifiers and site names. It requests `store: false`. See [deployment and privacy](../docs/deployment.md) for retention and spending controls.
 

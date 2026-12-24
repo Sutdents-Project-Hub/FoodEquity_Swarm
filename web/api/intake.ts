@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import {
-  intakeAmountsMatch, intakeApproximate, intakeContextSchema, intakeResultSchema, isKnownDisruption, messageSchema,
+  intakeContextSchema, intakeResultSchema, isApproximate, matchesMessage, messageSchema,
 } from '../src/engine/intake.ts'
 import type { IntakeContext } from '../src/engine/intake.ts'
 
@@ -24,6 +24,8 @@ const instructions = [
   'For approximate quantities or durations explicitly stated, use that value and set approximate=true. Ask if no single value is stated.',
   'For a broken van with no stated repair time, ask whether it is out for the day or for how long unless explicitly out for the day.',
   'A donation needs its quantity, arrival delay and usable duration. Use a zero arrival delay only when already available.',
+  'Return clarify when the report is denied, already over, about another day, planned, hypothetical, a question or a request, when it corrects itself or holds more than one change, and when the fault is not the vehicle itself.',
+  'The arrival time of a tow truck or mechanic is not a repair time. A total head count is not an increase. Ask when meals expire some time from now but are not ready yet.',
   'If unsure, return clarify, no change, and one short concrete question in the language of the report. Never repeat personal data.',
   'If confirm, set question to null and unused change fields to null. Types: delay, breakdown, surge, closure, donation.',
 ].join(' ')
@@ -78,10 +80,9 @@ function parseOutput(value: unknown, message: string, context: IntakeContext) {
     ? { status, change: Object.fromEntries(Object.entries(change).filter(([, field]) => field !== null)) }
     : { status, question })
   if (!result.success) return undefined
-  if (result.data.status === 'confirm' &&
-    (!isKnownDisruption(result.data.change, context) || !intakeAmountsMatch(message, result.data.change))) return undefined
+  if (result.data.status === 'confirm' && !matchesMessage(message, result.data.change, context)) return undefined
   const usage = metricSchema.safeParse('usage' in value ? value.usage : undefined)
-  return { result: result.data, approximate: approximate || intakeApproximate(message), usage: usage.data }
+  return { result: result.data, approximate: approximate || isApproximate(message, context), usage: usage.data }
 }
 
 export function createIntakeHandler(settings: (request: Request) => Settings, upstream = fetch) {

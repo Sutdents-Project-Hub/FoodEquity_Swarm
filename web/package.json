@@ -15,6 +15,7 @@
     "test:e2e": "playwright test",
     "build:data": "python3 scripts/build-data",
     "experiment": "scripts/experiment",
+    "intake:check": "node --import tsx scripts/intake-check.ts",
     "hermes:sync": "scripts/hermes-sync",
     "model:check": "node --env-file-if-exists=.env.local --input-type=module -e 'import { runModelCheck } from \"./api/intake.ts\"; await runModelCheck()'"
   },

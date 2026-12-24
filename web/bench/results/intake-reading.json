@@ -1,0 +1,506 @@
+{
+  "reader": "f992560874a719c2",
+  "tuned": {
+    "sentences": 465,
+    "correct": 464,
+    "askedTooMuch": 1,
+    "wrongAndApplicable": 0,
+    "english": {
+      "sentences": 259,
+      "correct": 258,
+      "askedTooMuch": 1,
+      "wrongAndApplicable": 0
+    },
+    "chinese": {
+      "sentences": 206,
+      "correct": 206,
+      "askedTooMuch": 0,
+      "wrongAndApplicable": 0
+    },
+    "misses": [
+      {
+        "text": "We lost van 3 for 40 minutes, it broke down",
+        "outcome": "askedTooMuch",
+        "expect": {
+          "type": "breakdown",
+          "vanId": "van-3",
+          "minutes": 40
+        },
+        "got": "Could not read “lost”. Is it right that Van 3 is out for 40 minutes?",
+        "rightAnswerOffered": true
+      }
+    ]
+  },
+  "heldOut": {
+    "firstRun": {
+      "reader": "489a53398f94e125",
+      "sentencesHash": "2170011799122635",
+      "sentences": 64,
+      "correct": 32,
+      "askedTooMuch": 32,
+      "wrongAndApplicable": 0,
+      "english": {
+        "sentences": 32,
+        "correct": 16,
+        "askedTooMuch": 16,
+        "wrongAndApplicable": 0
+      },
+      "chinese": {
+        "sentences": 32,
+        "correct": 16,
+        "askedTooMuch": 16,
+        "wrongAndApplicable": 0
+      },
+      "misses": [
+        {
+          "text": "Bad news, van 2's transmission is gone and it's finished for today",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "breakdown",
+            "vanId": "van-2"
+          },
+          "got": "What happened to Van 2? Is it late or broken down?",
+          "rightAnswerOffered": false
+        },
+        {
+          "text": "van 3 broke down by the gas station, garage says 55 min",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "breakdown",
+            "vanId": "van-3",
+            "minutes": 55
+          },
+          "got": "Could not read “gas station”. Is it right that Van 3 is out for 55 minutes?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "the starter on truck 1 is shot, we can't use it any more today",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "breakdown",
+            "vanId": "van-1"
+          },
+          "got": "The message says something did not happen. What did change?",
+          "rightAnswerOffered": false
+        },
+        {
+          "text": "#4 van broke down, should be good again in exactly forty minutes",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "breakdown",
+            "vanId": "van-4",
+            "minutes": 40
+          },
+          "got": "Which van broke down?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "Reefer 2 quit on us, repair guy needs an hour and a half",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "breakdown",
+            "vanId": "van-2",
+            "minutes": 90
+          },
+          "got": "What happened to Van 2? Is it late or broken down?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "van three got caught behind a parade, twenty minutes late",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "delay",
+            "vanId": "van-3",
+            "minutes": 20
+          },
+          "got": "Could not read “caught behind parade”. Is it right that Van 3 is 20 minutes late?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "Running 45 min late with van 1, sorry everyone",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "delay",
+            "vanId": "van-1",
+            "minutes": 45
+          },
+          "got": "Could not read “running”. Is it right that Van 1 is 45 minutes late?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "Van 4 left the depot late, it's 1 hr 15 min behind",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "delay",
+            "vanId": "van-4",
+            "minutes": 75
+          },
+          "got": "Only extra guests can be reported. Is anything else affected?",
+          "rightAnswerOffered": false
+        },
+        {
+          "text": "ten minute delay for the second van, train crossing",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "delay",
+            "vanId": "van-2",
+            "minutes": 10
+          },
+          "got": "Could not read “train crossing”. Is it right that Van 2 is 10 minutes late?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "Thirty more folks than we planned for lined up at Milliken",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "surge",
+            "siteId": "site-18",
+            "added": 30
+          },
+          "got": "Is it confirmed that Milliken has 30 more guests than planned?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "Can confirm 16 additional guests at East End-Danforth",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "surge",
+            "siteId": "site-12",
+            "added": 16
+          },
+          "got": "Is it confirmed that East End-Danforth has 16 more guests than planned?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "Two dozen extra people walked into site 5",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "surge",
+            "siteId": "site-5",
+            "added": 24
+          },
+          "got": "Could not read “walked into”. Is it right that Mimico-Queensway has 24 more guests than planned?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "Site 22 expects 1,100 more guests because of the festival",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "surge",
+            "siteId": "site-22",
+            "added": 1100
+          },
+          "got": "Could not read “festival”. Is it right that Englemount-Lawrence has 1100 more guests than planned?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "Water main burst, the road into Yonge-St.Clair is shut for 40 minutes",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "closure",
+            "siteId": "site-9",
+            "minutes": 40
+          },
+          "got": "Could not read “water main burst into”. Is it right that the road to Yonge-St.Clair is closed for 40 minutes?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "No way through to Flemingdon Park for the next 3 hours, road closed",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "closure",
+            "siteId": "site-14",
+            "minutes": 180
+          },
+          "got": "The message says something did not happen. What did change?",
+          "rightAnswerOffered": false
+        },
+        {
+          "text": "Wedding leftovers: 85 meals donated, come get them now, fine for 2 hours",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "donation",
+            "meals": 85,
+            "readyIn": 0,
+            "usableFor": 120
+          },
+          "got": "Could not read “wedding leftovers come get them”. Is it right that 85 donated meals are ready now and usable for 120 minutes?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "一號車在高架橋上熄火，拖回去修了，今天沒辦法再跑",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "breakdown",
+            "vanId": "van-1"
+          },
+          "got": "「高架橋上 拖回去修」沒有讀懂。1 號車今天都不能出車，對嗎？",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "二號車整台不動了，今天就別算它了",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "breakdown",
+            "vanId": "van-2"
+          },
+          "got": "訊息提到有件事沒有發生。那實際發生了什麼？",
+          "rightAnswerOffered": false
+        },
+        {
+          "text": "四號那台車拋錨，三十分鐘可以修好",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "breakdown",
+            "vanId": "van-4",
+            "minutes": 30
+          },
+          "got": "4 號車要修 30 分鐘，對嗎？",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "1號車的電瓶壞了，換新的要花兩小時",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "breakdown",
+            "vanId": "van-1",
+            "minutes": 120
+          },
+          "got": "「換新 花」沒有讀懂。1 號車要修 120 分鐘，對嗎？",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "二號車被卡在平交道，要晚三十五分鐘",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "delay",
+            "vanId": "van-2",
+            "minutes": 35
+          },
+          "got": "「卡 平交道」沒有讀懂。2 號車會晚 35 分鐘，對嗎？",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "第四台車晚了二十分鐘才從倉庫出發",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "delay",
+            "vanId": "van-4",
+            "minutes": 20
+          },
+          "got": "「倉庫出發」沒有讀懂。4 號車會晚 20 分鐘，對嗎？",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "一號車前面有事故回堵，延誤五十分鐘",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "delay",
+            "vanId": "van-1",
+            "minutes": 50
+          },
+          "got": "「事故回堵」沒有讀懂。1 號車會晚 50 分鐘，對嗎？",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "今天站點3排隊的人比預期多了二十八位",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "surge",
+            "siteId": "site-3",
+            "added": 28
+          },
+          "got": "Weston-Pelham Park 多了幾人？",
+          "rightAnswerOffered": false
+        },
+        {
+          "text": "站點十六來了一團遊客，多出四十五人",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "surge",
+            "siteId": "site-16",
+            "added": 45
+          },
+          "got": "「來 一團遊客」沒有讀懂。Woburn North 比預定多了 45 人，對嗎？",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "South Riverdale 那站加十二個人",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "surge",
+            "siteId": "site-10",
+            "added": 12
+          },
+          "got": "「站」沒有讀懂。South Riverdale 比預定多了 12 人，對嗎？",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "站點7辦活動，多了1,300人",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "surge",
+            "siteId": "site-7",
+            "added": 1300
+          },
+          "got": "「辦活動」沒有讀懂。Palmerston-Little Italy 比預定多了 1300 人，對嗎？",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "站點5前面水管爆裂，道路封閉九十分鐘",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "closure",
+            "siteId": "site-5",
+            "minutes": 90
+          },
+          "got": "「水管爆裂」沒有讀懂。通往 Mimico-Queensway 的道路會封 90 分鐘，對嗎？",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "去 Milliken 的路上有樹倒了，封路四十五分鐘",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "closure",
+            "siteId": "site-18",
+            "minutes": 45
+          },
+          "got": "「樹倒」沒有讀懂。通往 Milliken 的道路會封 45 分鐘，對嗎？",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "站點1外面辦遊行，兩個半小時內道路不通",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "closure",
+            "siteId": "site-1",
+            "minutes": 150
+          },
+          "got": "「辦遊行 內」沒有讀懂。通往 Humber Heights-Westmount 的道路會封 150 分鐘，對嗎？",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "婚宴剩下七十五份餐要捐出來，二十五分鐘後能取，取餐後兩小時內吃都沒問題",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "donation",
+            "meals": 75,
+            "readyIn": 25,
+            "usableFor": 120
+          },
+          "got": "訊息提到有件事沒有發生。那實際發生了什麼？",
+          "rightAnswerOffered": false
+        },
+        {
+          "text": "有店家捐一百六十個便當，現在就能去拿，可以放四個鐘頭",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "donation",
+            "meals": 160,
+            "readyIn": 0,
+            "usableFor": 240
+          },
+          "got": "關於這批捐贈，請補充何時可以取餐。",
+          "rightAnswerOffered": false
+        }
+      ]
+    },
+    "current": {
+      "reader": "f992560874a719c2",
+      "sentencesHash": "2170011799122635",
+      "sentences": 64,
+      "correct": 57,
+      "askedTooMuch": 7,
+      "wrongAndApplicable": 0,
+      "english": {
+        "sentences": 32,
+        "correct": 26,
+        "askedTooMuch": 6,
+        "wrongAndApplicable": 0
+      },
+      "chinese": {
+        "sentences": 32,
+        "correct": 31,
+        "askedTooMuch": 1,
+        "wrongAndApplicable": 0
+      },
+      "misses": [
+        {
+          "text": "Bad news, van 2's transmission is gone and it's finished for today",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "breakdown",
+            "vanId": "van-2"
+          },
+          "got": "Could not read “bad”. Is it right that Van 2 is out for the rest of the day?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "#4 van broke down, should be good again in exactly forty minutes",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "breakdown",
+            "vanId": "van-4",
+            "minutes": 40
+          },
+          "got": "Could not read “good”. Is it right that Van 4 is out for 40 minutes?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "van three got caught behind a parade, twenty minutes late",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "delay",
+            "vanId": "van-3",
+            "minutes": 20
+          },
+          "got": "Could not read “caught behind”. Is it right that Van 3 is 20 minutes late?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "Running 45 min late with van 1, sorry everyone",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "delay",
+            "vanId": "van-1",
+            "minutes": 45
+          },
+          "got": "Could not read “everyone”. Is it right that Van 1 is 45 minutes late?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "Two dozen extra people walked into site 5",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "surge",
+            "siteId": "site-5",
+            "added": 24
+          },
+          "got": "Could not read “walked”. Is it right that Mimico-Queensway has 24 more guests than planned?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "No way through to Flemingdon Park for the next 3 hours, road closed",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "closure",
+            "siteId": "site-14",
+            "minutes": 180
+          },
+          "got": "Could not read “next”. Is it right that the road to Flemingdon Park is closed for 180 minutes?",
+          "rightAnswerOffered": true
+        },
+        {
+          "text": "二號車整台不動了，今天就別算它了",
+          "outcome": "askedTooMuch",
+          "expect": {
+            "type": "breakdown",
+            "vanId": "van-2"
+          },
+          "got": "「整」沒有讀懂。2 號車今天都不能出車，對嗎？",
+          "rightAnswerOffered": true
+        }
+      ]
+    }
+  }
+}

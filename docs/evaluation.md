@@ -43,6 +43,22 @@ Four vans, 200 days, differences in on-time meals per day with 95% intervals. A 
 
 Costs cover vehicle and driver time only. Food, warehouse and staff costs are not included.
 
+## Reading a one-sentence report
+
+`pnpm intake:check` compares the built-in rules with answers written in advance: either one change, or "ask" when a careful person would check first. [The result](../web/bench/results/intake-reading.json) counts correct readings, questions that were not needed, and wrong changes offered as ready to apply. The last one matters most, and a test keeps it at zero for the sentences the rules were written with.
+
+After the rules were frozen, 64 new sentences, half English and half Chinese, were read once. That first run is kept and never overwritten.
+
+| First run on new sentences | Count |
+| --- | --- |
+| Correct | 32 of 64 |
+| Asked although the report was clear | 32 of 64. In 24 of them the right change was a one-tap answer. |
+| Wrong and ready to apply | 0 of 64 |
+
+- **The rules ask too much.** Of the 35 clear reports, only 3 got a card straight away. Causes such as a burst water main were unknown words, so the rules asked.
+- **Zero is not a guarantee.** The same author wrote the sentences and the rules. Sentences written later to trick the rules did get wrong cards, for example a Chinese report that the meals in Van 2 had gone bad, read as a broken van. Those were fixed and moved to the tuned set, and real messages will be harder still. A person always confirms the change before it counts.
+- The optional model has not been measured this way.
+
 ## What this cannot show
 
 The low-income group is an estimate from each neighbourhood's census rate, about 23% of requests. It stands in for whichever group a food bank chooses to put first. In a [2022 survey](https://www.dailybread.ca/wp-content/uploads/2023/06/DB-WhosHungryReport-2022-Digital-1.pdf), 96% of Toronto food bank clients lived below the poverty line, so a real food bank would pick a narrower group, such as families with young children.

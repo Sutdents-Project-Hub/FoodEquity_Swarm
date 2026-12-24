@@ -3,7 +3,7 @@ import { ArrowRight, MessageSquareText, Send } from 'lucide-react'
 import { intakeResultSchema, parseIntake } from '../engine/intake'
 import type { IntakeContext, Reading } from '../engine/intake'
 import type { Disruption, World } from '../engine'
-import { disruptionName } from './format'
+import { disruptionName, siteName } from './format'
 import type { Words } from './format'
 import { Illustration } from './Illustrations'
 
@@ -87,8 +87,17 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
     : t('Read by built-in rules', '由內建規則讀取')
   const vague = t('The van is having trouble', '車子好像有狀況')
   const examples = w.locale === 'en-CA' ? [english, vague, chinese] : [chinese, vague, english]
-  const answer = (choice: Disruption, choices: Disruption[]) => choices.length > 1 && 'vanId' in choice ? w.van(choice.vanId)
-    : 'minutes' in choice && choice.minutes ? t(`Yes, ${n(choice.minutes)} minutes`, `對，${n(choice.minutes)} 分鐘`) : t('Yes', '對')
+  const length = (choice: Disruption) => 'minutes' in choice && choice.minutes ? t(`${n(choice.minutes)} minutes`, `${n(choice.minutes)} 分鐘`) : undefined
+  /** One answer is a yes. Several answers name only what sets them apart. */
+  const answer = (choice: Disruption, choices: Disruption[]) => {
+    if (choices.length === 1) return length(choice) ? t(`Yes, ${length(choice)}`, `對，${length(choice)}`) : t('Yes', '對')
+    if (choices.some(other => other.type !== choice.type)) return [disruptionName(choice, w, world.sites), length(choice)].filter(Boolean).join(' · ')
+    if ('vanId' in choice && choices.some(other => 'vanId' in other && other.vanId !== choice.vanId)) return w.van(choice.vanId)
+    if ('siteId' in choice && choices.some(other => 'siteId' in other && other.siteId !== choice.siteId)) return siteName(world.sites.find(site => site.id === choice.siteId))
+    if (choice.type === 'surge') return t(`${n(choice.added)} more`, `多 ${n(choice.added)} 人`)
+    if (choice.type === 'donation') return t(`Usable for ${n(choice.usableFor)} minutes after pickup`, `取餐後可放 ${n(choice.usableFor)} 分鐘`)
+    return length(choice) ?? t('Rest of the day', '今天都不能出車')
+  }
   return <section className="intake" aria-labelledby="intake-title">
     <form onSubmit={event => { event.preventDefault(); void check(message) }}>
       <label id="intake-title" htmlFor="intake-message"><MessageSquareText size={20} aria-hidden="true" />{t('Or say it in one sentence', '或用一句話回報')}</label>
@@ -114,7 +123,7 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
       <p role="status">{result.question}</p>
       <div className="intake-answers">
         {result.choices?.map((choice, _, choices) => <button type="button" className="subtle" key={JSON.stringify(choice)}
-          onClick={() => setRead({ result: { status: 'confirm', change: choice }, approximate: choices.length === 1 })}>{answer(choice, choices)}</button>)}
+          onClick={() => setRead({ result: { status: 'confirm', change: choice }, approximate: result.approximate ?? false })}>{answer(choice, choices)}</button>)}
         <button type="button" className="text-button" onClick={() => {
           box.current?.focus()
           box.current?.setSelectionRange(message.length, message.length)

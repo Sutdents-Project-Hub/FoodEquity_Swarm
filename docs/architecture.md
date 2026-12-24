@@ -110,9 +110,20 @@ Every attempt uses the current disruption data. The first plan prioritizes feasi
 
 The in-app board uses five of the [Hermes Agent](https://github.com/NousResearch/hermes-agent) Kanban states (MIT): ready, running, review, blocked, done. `pnpm hermes:sync <run.json>` copies a run onto a local Hermes installation through its command line. The app never claims to run Hermes in the browser.
 
+## Reading a one-sentence report
+
+`parseIntake` works in three steps. `intake-numbers.ts` finds vans, sites, times, clock times and counts, in English and Chinese, and swaps each for a mark. `intake-words.ts` lists what each phrase means: what happened, why it may not count, what a length of time measures, and words that add nothing. `intake.ts` then decides.
+
+- A change is ready to apply only when every word was explained, the van or site was named and the number was exact. Anything else becomes one question about that part, in the language of the message, with one-tap answers when a complete change can be offered.
+- These always lead to a question: denials, reports that are over, another day, plans, conditions, questions, requests, hearsay, estimates, ranges, corrections, two events in one message, a fault that is not the van itself, and text that looks like code or an order.
+- A tow truck's arrival is not a repair time, a head count is not an increase, and "expires in 30 minutes" counts from now while the plan counts from pickup.
+- A breakdown without a repair time is read as out for the rest of the day. The card says so before anyone applies it.
+
+[Evaluation](evaluation.md#reading-a-one-sentence-report) records how often it reads correctly.
+
 ## Optional language model
 
-`GET /api/intake` reports whether the server has enabled the optional OpenAI reader. `POST` sends the coordinator’s message and the permitted van and site context to the Responses API. The server validates the strict schema, known IDs and stated quantities, then returns a proposed change or a question in the report’s language. The interface labels the reader, supports cancellation and always requires explicit confirmation. Built-in rules take over if the service is disabled or fails. They ask only for the detail they are missing and offer one-tap answers when few are possible.
+`GET /api/intake` reports whether the server has enabled the optional OpenAI reader. `POST` sends the coordinator’s message and the permitted van and site context to the Responses API. The server validates the strict schema, then checks the proposed change with the same reader the built-in rules use. A van, site or number that the message does not state, or a doubt the model skipped, rejects the reply. Otherwise it returns a proposed change or a question in the report’s language. The interface labels the reader, supports cancellation and always requires explicit confirmation. Built-in rules take over if the service is disabled or fails.
 
 The default model is `gpt-6-luna` with low reasoning effort. The 12-second call uses `store: false`. See [deployment](deployment.md) for privacy, spending controls and the live model check.
 

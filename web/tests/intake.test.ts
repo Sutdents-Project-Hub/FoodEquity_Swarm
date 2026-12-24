@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { createIntakeHandler } from '../api/intake'
+import { context as checkContext, readerHash, score, tunedSentences } from '../scripts/intake-check'
+import results from '../bench/results/intake-reading.json' with { type: 'json' }
 import { parseIntake } from '../src/engine'
+import type { Disruption } from '../src/engine'
+import { matchesMessage } from '../src/engine/intake'
+import { amounts, markUp, normalize } from '../src/engine/intake-numbers'
 
 const context = {
   vans: [{ id: 'van-2' }, { id: 'van-3' }],
@@ -92,6 +97,97 @@ describe('rule-based intake', () => {
       { type: 'delay', vanId: 'van-2', minutes: 20 }, { type: 'delay', vanId: 'van-3', minutes: 20 }])
     expect(parseIntake('Van late', context).choices).toBeUndefined()
   })
+
+  it('gives the full-day card for the sentence in the video', () => {
+    expect(parseIntake('Van 2 broke down and is not coming back today', context))
+      .toEqual({ status: 'confirm', change: { type: 'breakdown', vanId: 'van-2' } })
+  })
+
+  it.each<[string, RegExp, Disruption[] | undefined]>([
+    ['Van 2 is late 20 to 40 minutes', /How many minutes late/, [{ type: 'delay', vanId: 'van-2', minutes: 20 }, { type: 'delay', vanId: 'van-2', minutes: 40 }]],
+    ['Van 2 broke down for the rest of the day, 40 minutes', /40 minutes or for the rest of the day/,
+      [{ type: 'breakdown', vanId: 'van-2', minutes: 40 }, { type: 'breakdown', vanId: 'van-2' }]],
+    ['Van 2 broke down, Van 3 is 20 minutes late', /one change at a time/, [{ type: 'breakdown', vanId: 'van-2' }, { type: 'delay', vanId: 'van-3', minutes: 20 }]],
+    ['3 號車延誤 20 分鐘，不對，是 2 號', /到底是哪一輛車延誤/, [{ type: 'delay', vanId: 'van-2', minutes: 20 }, { type: 'delay', vanId: 'van-3', minutes: 20 }]],
+    ['The radio in van 2 is broken', /keep Van 2 off the road/, [{ type: 'breakdown', vanId: 'van-2' }]],
+    ['If van 2 breaks down, call me', /Is it confirmed/, [{ type: 'breakdown', vanId: 'van-2' }]],
+    ['二號車昨天故障', /現在仍然是 2 號車/, [{ type: 'breakdown', vanId: 'van-2' }]],
+    ['Van 2 broke down, tow truck arrives in 20 minutes', /How many minutes will Van 2 be out/, [{ type: 'breakdown', vanId: 'van-2' }]],
+    ['Van 2 broke down next to a purple elephant', /Could not read “next purple elephant”/, [{ type: 'breakdown', vanId: 'van-2' }]],
+    ['站點3現在有六十人', /比預定多了幾人/, undefined],
+    ['Donate 40 meals, ready in 20 minutes, expires in 30 minutes', /from now, or 30 minutes after pickup/,
+      [{ type: 'donation', meals: 40, readyIn: 20, usableFor: 10 }, { type: 'donation', meals: 40, readyIn: 20, usableFor: 30 }]],
+    ['<script>alert(1)</script> Van 2 broke down', /code or an order and was ignored/, [{ type: 'breakdown', vanId: 'van-2' }]],
+  ])('asks about the one unclear part and offers the answers: %s', (message, question, choices) => {
+    const reading = parseIntake(message, context)
+    expect(reading.status === 'clarify' && reading.question).toMatch(question)
+    expect(reading.choices).toEqual(choices)
+  })
+
+  it('answers in the language of the report, within the length the interface accepts', () => {
+    for (const { text } of tunedSentences()) {
+      const reading = parseIntake(text, context)
+      if (reading.status === 'confirm') continue
+      expect(/\p{Script=Han}/u.test(reading.question.replace(/「.*」/u, ''))).toBe(/\p{Script=Han}/u.test(text))
+      expect(reading.question.length).toBeLessThan(250)
+    }
+  })
+})
+
+describe('numbers in a report', () => {
+  it.each<[string, number[]]>([
+    ['1,200', [1200]], ['12,000', [12000]], ['1,20', []], ['forty-five', [45]], ['one hundred and five', [105]], ['two thousand', [2000]], ['twenty thirty', []],
+    ['一百二十', [120]], ['一百五', [150]], ['一百零五', [105]], ['一千二', [1200]], ['一萬二', [12000]], ['3百', [300]], ['1.2萬', [12000]], ['二〇', [20]], ['廿五', [25]],
+    ['兩三', [2, 3]], ['二三十', [20, 30]], ['三、四十', [30, 40]], ['十五六', [15, 16]],
+  ])('reads %s', (text, value) => expect(amounts(text)).toEqual(value))
+
+  it.each<[string, number[]]>([
+    ['half an hour', [30]], ['1½ hours', [90]], ['an hour and a half', [90]], ['three quarters of an hour', [45]], ['1 hour and 10 minutes', [70]], ['1h10', [70]],
+    ['半小時', [30]], ['一個半小時', [90]], ['兩小時半', [150]], ['一點五小時', [90]], ['1小時10分', [70]], ['三刻鐘', [45]], ['２０分钟', [20]],
+    ['20 to 30 minutes', [20, 30]], ['兩三分鐘', [2, 3]], ['十幾分鐘', []], ['a few minutes', []], ['一個多小時', []], ['2.5 minutes', []],
+  ])('reads %s as minutes', (text, values) => expect(markUp(text, []).items).toMatchObject([{ mark: 'T', values }]))
+
+  it('keeps full-width commas between digits only when they group thousands', () => {
+    expect(normalize('站點３，２０人')).toBe('站點3, 20人')
+    expect(normalize('１，２００人')).toBe('1,200人')
+  })
+})
+
+describe('recorded reading check', () => {
+  it('never proposes a wrong change for a sentence the rules were written with', () => {
+    const { misses, ...tally } = score(tunedSentences())
+    expect(misses.filter(miss => miss.outcome === 'wrongAndApplicable')).toEqual([])
+    expect(tally.sentences).toBeGreaterThanOrEqual(180)
+    expect(tally.correct / tally.sentences).toBeGreaterThan(0.95)
+  })
+
+  it('asks as soon as one word in a clear report is unknown', () => {
+    const clear = tunedSentences().filter(({ expect }) => expect !== 'ask').map(({ text }) => text)
+    for (const text of clear) {
+      expect(parseIntake(`${text} zebra`, checkContext).status, text).toBe('clarify')
+      expect(parseIntake(`斑馬${text}`, checkContext).status, text).toBe('clarify')
+    }
+  })
+
+  it('makes the server agree with the clear reports and refuse a changed number, van or site', () => {
+    for (const { text, expect: change } of tunedSentences()) {
+      if (change === 'ask' || parseIntake(text, checkContext).status !== 'confirm') continue
+      expect(matchesMessage(text, change, checkContext), text).toBe(true)
+      const altered: Disruption[] = [
+        ...'vanId' in change ? [{ ...change, vanId: change.vanId === 'van-1' ? 'van-2' : 'van-1' }] : [],
+        ...'siteId' in change ? [{ ...change, siteId: change.siteId === 'site-1' ? 'site-2' : 'site-1' }] : [],
+        ...'minutes' in change && change.minutes ? [{ ...change, minutes: change.minutes + 1 }] : [],
+        ...change.type === 'surge' ? [{ ...change, added: change.added + 1 }] : [],
+        ...change.type === 'donation' ? [{ ...change, meals: change.meals + 1 }, { ...change, readyIn: change.readyIn + 1 }, { ...change, usableFor: change.usableFor + 1 }] : [],
+      ]
+      for (const other of altered) expect(matchesMessage(text, other, checkContext), `${text} ${JSON.stringify(other)}`).toBe(false)
+    }
+  })
+
+  it('records the rules that are in the repository', () => {
+    expect(results.reader, 'Run pnpm intake:check').toBe(readerHash())
+    expect(results.heldOut.firstRun.sentences).toBeGreaterThanOrEqual(40)
+  })
 })
 
 
@@ -106,6 +202,36 @@ const output = (value: unknown) => ({
   usage: { input_tokens: 10, output_tokens: 20 },
 })
 const valid = output({ status: 'confirm', change: fields, question: null, approximate: false })
+
+describe('check of a change the model proposed', () => {
+  const breakdown = (minutes?: number): Disruption => ({ type: 'breakdown', vanId: 'van-2', ...(minutes ? { minutes } : {}) })
+  it.each<[string, Disruption]>([
+    ['The second truck gave up the ghost, guy reckons forty minutes', breakdown(40)],
+    ['Van 2 is a write-off for the next half hour', breakdown(30)],
+    ['站點3多了1,200人', { type: 'surge', siteId: 'site-3', added: 1200 }],
+    ['Donating 150 trays of meals, 150 meals in all, ready in 15 minutes, good for 3 hours', { type: 'donation', meals: 150, readyIn: 15, usableFor: 180 }],
+  ])('accepts words the rules do not know when every value is in the message: %s', (message, change) => {
+    expect(matchesMessage(message, change, context)).toBe(true)
+  })
+
+  it.each<[string, Disruption]>([
+    ['站點3多了1,200人', { type: 'surge', siteId: 'site-3', added: 200 }],
+    ['Van 2 broke down for half an hour', breakdown()],
+    ['Van 2 broke down, tow truck arrives in 20 minutes', breakdown(20)],
+    ['Van 2 broke down, tow truck arrives in 20 minutes', breakdown()],
+    ['Van 2 has not broken down', breakdown()],
+    ['Van 2 broke down yesterday', breakdown()],
+    ['The radio in van 2 is broken', breakdown()],
+    ['The van broke down', breakdown()],
+    ['Van 3 broke down', breakdown()],
+    ['Van 2 is 20 to 40 minutes late', { type: 'delay', vanId: 'van-2', minutes: 20 }],
+    ['Van 2 is 40 minutes late', breakdown(40)],
+    ['Site 3 has 60 people in total', { type: 'surge', siteId: 'site-3', added: 60 }],
+    ['Donate 40 meals, ready in 20 minutes, expires in 30 minutes', { type: 'donation', meals: 40, readyIn: 20, usableFor: 30 }],
+  ])('rejects %s read as %o', (message, change) => {
+    expect(matchesMessage(message, change, context)).toBe(false)
+  })
+})
 
 describe('optional model intake', () => {
   it('advertises disabled intake and only counts valid same-origin requests', async () => {
@@ -154,6 +280,14 @@ describe('optional model intake', () => {
   ])('rejects an unusable upstream extraction %#', async body => {
     const handler = createIntakeHandler(() => ({ key: 'fixture' }), async () => Response.json(body))
     expect((await handler(request(report))).status).toBe(502)
+  })
+
+  it('returns the full number and refuses a shortened one', async () => {
+    const added = (value: number) => createIntakeHandler(() => ({ key: 'fixture' }), async () => Response.json(
+      output({ status: 'confirm', change: { ...fields, type: 'surge', vanId: null, siteId: 'site-3', minutes: null, added: value }, question: null, approximate: false })))
+    const message = { message: '站點3多了1,200人', context }
+    expect(await (await added(1200)(request(message))).json()).toMatchObject({ result: { change: { added: 1200 } }, approximate: false })
+    expect((await added(200)(request(message))).status).toBe(502)
   })
 
   it('handles rate limits, malformed provider JSON, and timeout', async () => {

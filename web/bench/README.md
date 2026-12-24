@@ -12,3 +12,7 @@ The paired comparison runs 200 distinct seeds and nine routing-policy combinatio
 - Review rejects an actual constraint discrepancy. All attempts use current traffic. An independent budget check can return an over-budget plan when a coordinator sets a daily cap. The paired experiment leaves that cap unset.
 
 `summary.json` contains means, paired intervals and seeds for each losing comparison. `days.json` contains the inputs and outcomes for every day. `small-cases.json` records exact and heuristic outcomes. `demo-scenarios.json` records entry-state outcomes for normal operation and the five disruption types. `timing.json` records host-dependent observations. These describe the simulator and are insufficient to estimate Toronto outcomes.
+
+## Report reading
+
+`intake/tuned.json` holds the sentences the reading rules were written with, and `intake/held-out.json` holds sentences written after the rules were frozen. `pnpm intake:check` writes `results/intake-reading.json`. Its `heldOut.firstRun` is stored once and never replaced. `heldOut.current` appears when the rules have changed since then, and is no longer independent. The script stops if the held-out sentences are edited. To test new rules fairly, write a new set.
