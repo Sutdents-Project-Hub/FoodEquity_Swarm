@@ -360,3 +360,5 @@ h1[tabindex]:focus:not(:focus-visible), h2[tabindex]:focus:not(:focus-visible) {
   .sites-panel .site-toggle { margin-top: auto; }
   .sites-panel .site-list { margin-bottom: 7px; }
 }
+.intake-examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+.intake-question, .known-change { padding: 8px 12px; margin-top: 8px; border-radius: 8px; background: var(--mint); }

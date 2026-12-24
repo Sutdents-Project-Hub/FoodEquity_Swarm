@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { disruptionSchema, id } from './model'
-import type { Disruption } from './model'
+import { disruptionSchema, id } from './model.ts'
+import type { Disruption } from './model.ts'
 
 export const messageSchema = z.string().trim().min(1).max(500)
 export const intakeContextSchema = z.object({
@@ -133,4 +133,47 @@ export function parseIntake(message: unknown, rawContext: unknown): IntakeResult
     return ask('Please check the van, site, quantity, or duration against the current day.', '請核對當天的車輛、站點、數量或時間。')
   }
   return { status: 'confirm', change: parsed.data }
+}
+
+const small = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']
+const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']
+const words = [...small, ...tens.slice(2)].join('|')
+const english = `(?:${tens.slice(2).join('|')})(?:[- ](?:${small.slice(1, 10).join('|')}))?|(?:${words})`
+const spoken = `(?:${numbered}|${english})`
+
+function spokenNumber(text: string) {
+  const parts = text.split(/[- ]/)
+  const base = tens.indexOf(parts[0])
+  return base >= 2 ? base * 10 + (parts[1] ? small.indexOf(parts[1]) : 0)
+    : small.includes(text) ? small.indexOf(text) : numberOf(text)
+}
+
+export function intakeAmountsMatch(message: string, change: Disruption) {
+  const normalized = message.normalize('NFKC').toLowerCase()
+  if (new RegExp(`${spoken}\\s*(?:to|through|–|~|至|到)\\s*${spoken}`).test(normalized)) return false
+  const time = [...normalized.matchAll(new RegExp(
+    `(?<![.\\d-])(${spoken})\\s*(minutes?\\b|min\\b|hours?\\b|hrs?\\b|分鐘?|分钟?|小時|小时)`, 'g'))]
+    .map(match => spokenNumber(match[1]) * (/^h|^小/.test(match[2]) ? 60 : 1))
+  const quantities = [...normalized.matchAll(new RegExp(
+    `(?<![.\\d-])(${spoken})\\s*(?:(?:extra|more)\\s+)?(?:meals?\\b|people\\b|guests?\\b|requests?\\b|人|份|餐)`, 'g'))]
+    .map(match => spokenNumber(match[1]))
+  switch (change.type) {
+    case 'breakdown': return change.minutes === undefined ? !time.length : time.length === 1 && time[0] === change.minutes
+    case 'delay':
+    case 'closure': return time.length === 1 && time[0] === change.minutes
+    case 'surge': return quantities.includes(change.added)
+    case 'donation': {
+      const remaining = [...time]
+      const lifespan = remaining.indexOf(change.usableFor)
+      if (!quantities.includes(change.meals) || lifespan < 0) return false
+      remaining.splice(lifespan, 1)
+      return change.readyIn === 0 ? remaining.includes(0) || /\b(?:now|immediate|immediately)\b|現在|现在|立即/.test(normalized)
+        : remaining.includes(change.readyIn)
+    }
+  }
+}
+
+export function intakeApproximate(message: string) {
+  return /\b(?:about|maybe|roughly|approx\w*|around|probably|estimate\w*)\b|大概|大約|大约|約|约|可能|估計|估计/i.test(message)
 }

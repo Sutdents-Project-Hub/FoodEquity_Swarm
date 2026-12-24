@@ -1,5 +1,3 @@
-import { createServer } from 'node:http'
-import type { IncomingMessage, ServerResponse } from 'node:http'
 import { describe, expect, it } from 'vitest'
 import { createIntakeHandler } from '../api/intake'
 import { parseIntake } from '../src/engine'
@@ -37,78 +35,75 @@ describe('rule-based intake', () => {
   })
 })
 
-const request = (value: unknown, method = 'POST') => new Request('http://localhost/api/intake', {
-  method, headers: { 'content-type': 'application/json' },
+
+const request = (value: unknown, method = 'POST', extra?: HeadersInit) => new Request('http://localhost/api/intake', {
+  method, headers: { 'content-type': 'application/json', ...extra },
   body: method === 'POST' ? JSON.stringify(value) : undefined,
 })
-const read = async (incoming: IncomingMessage) => {
-  let body = ''
-  for await (const chunk of incoming) body += chunk
-  return JSON.parse(body) as Record<string, unknown>
-}
-
-async function withServer<T>(handle: (request: IncomingMessage, response: ServerResponse) => void,
-  verify: (endpoint: string) => Promise<T>): Promise<T> {
-  const server = createServer(handle)
-  try {
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject)
-      server.listen(0, '127.0.0.1', resolve)
-    })
-    const address = server.address()
-    if (address === null || typeof address === 'string') throw new Error('Could not bind a loopback port.')
-    return await verify(`http://127.0.0.1:${address.port}/v1/chat/completions`)
-  } finally {
-    server.closeAllConnections()
-    server.close()
-  }
-}
+const report = { message: 'Van 2 is delayed for 30 minutes', context }
+const fields = { type: 'delay', vanId: 'van-2', siteId: null, minutes: 30, added: null, meals: null, readyIn: null, usableFor: null }
+const output = (value: unknown) => ({
+  status: 'completed', output: [{ type: 'reasoning' }, { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(value) }] }],
+  usage: { input_tokens: 10, output_tokens: 20 },
+})
+const valid = output({ status: 'confirm', change: fields, question: null, approximate: false })
 
 describe('optional model intake', () => {
-  it('is disabled by default and rejects invalid requests before contacting the provider', async () => {
-    const disabled = createIntakeHandler(() => ({}))
-    expect((await disabled(request({ message: 'hello', context }))).status).toBe(503)
-    expect((await disabled(request({}, 'GET'))).status).toBe(405)
-    const active = createIntakeHandler(() => ({ key: 'test-only', model: 'fixture', endpoint: 'https://example.invalid' }))
-    expect((await active(request({ message: 'a'.repeat(501), context }))).status).toBe(400)
-    expect((await active(request({ message: 'a'.repeat(29_000), context }))).status).toBe(413)
-    const malformed = new Request('http://localhost/api/intake', {
+  it('advertises disabled intake and only counts valid same-origin requests', async () => {
+    let calls = 0
+    const upstream: typeof fetch = async () => { calls++; return Response.json(valid) }
+    const disabled = createIntakeHandler(() => ({}), upstream)
+    expect(await (await disabled(request({}, 'GET'))).json()).toEqual({ enabled: false })
+    expect((await disabled(request(report))).status).toBe(503)
+    expect((await disabled(request({}, 'OPTIONS'))).status).toBe(405)
+    const active = createIntakeHandler(() => ({ key: 'fixture', requestsPerMinute: 1 }), upstream)
+    expect((await active(request(report, 'POST', { origin: 'https://foreign.example' }))).status).toBe(403)
+    expect((await active(request({ ...report, message: 'z'.repeat(501) }))).status).toBe(400)
+    expect((await active(request({ message: 'z'.repeat(193_000) }))).status).toBe(413)
+    expect((await active(new Request('http://localhost/api/intake', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: '{',
-    })
-    expect((await active(malformed)).status).toBe(400)
+    }))).status).toBe(400)
+    const maxContext = { ...context, sites: Array.from({ length: 158 }, (_, i) => ({ id: `site-${i}`.padEnd(64, 'a'), name: '\x01'.repeat(180) })) }
+    expect((await active(request({ ...report, context: maxContext }))).status).toBe(200)
+    expect((await active(request(report))).status).toBe(429)
+    expect(calls).toBe(1)
   })
 
-  it('calls only a fake local server, validates suggested IDs and limits requests', async () => {
-    let observed: Record<string, unknown> | undefined
-    let n = 0
-    await withServer((incoming, reply) => {
-      void read(incoming).then(body => {
-        observed = body
-        n++
-        const content = JSON.stringify({ status: 'confirm', change: { type: 'delay', vanId: n === 1 ? 'van-2' : 'van-99', minutes: 30 } })
-        reply.setHeader('content-type', 'application/json')
-        reply.end(JSON.stringify({ choices: [{ message: { content } }] }))
-      })
-    }, async endpoint => {
-      const intake = createIntakeHandler(() => ({ key: 'test-only', endpoint, model: 'fixture', requestsPerMinute: 2 }))
-      const first = await intake(request({ message: 'Van 2 is delayed for 30 minutes', context }))
-      expect(await first.json()).toEqual({ status: 'confirm', change: { type: 'delay', vanId: 'van-2', minutes: 30 } })
-      expect(observed?.model).toBe('fixture')
-      const unknown = await intake(request({ message: 'unknown', context }))
-      expect((await unknown.json()).status).toBe('clarify')
-      expect((await intake(request({ message: 'too many', context }))).status).toBe(429)
-      expect(n).toBe(2)
+  it('uses Responses, keeps storage disabled and sends only the allowed context', async () => {
+    const upstream: typeof fetch = async (url, init) => {
+      expect(url).toBe('https://api.openai.com/v1/responses')
+      const payload = JSON.parse(String(init?.body))
+      expect(payload).toMatchObject({ model: 'gpt-6-luna', store: false, reasoning: { effort: 'low' },
+        text: { format: { type: 'json_schema', strict: true, schema: { type: 'object', additionalProperties: false } } } })
+      expect(payload.temperature).toBeUndefined()
+      expect(JSON.parse(payload.input)).toEqual(report)
+      return Response.json(valid)
+    }
+    const active = createIntakeHandler(() => ({ key: 'fixture' }), upstream)
+    expect(await (await active(request(report))).json()).toEqual({
+      result: { status: 'confirm', change: { type: 'delay', vanId: 'van-2', minutes: 30 } },
+      approximate: false, model: 'gpt-6-luna', usage: { input_tokens: 10, output_tokens: 20 },
     })
   })
 
-  it('times out on an unresponsive fake server and rejects malformed upstream JSON', async () => {
-    await withServer(() => {}, async endpoint => {
-      const intake = createIntakeHandler(() => ({ endpoint, key: 'test-only', model: 'fixture', timeoutMs: 35 }))
-      expect((await intake(request({ message: 'timeout', context }))).status).toBe(504)
+  it.each([
+    { status: 'incomplete', output: [] },
+    { status: 'completed', output: [{ type: 'message', content: [{ type: 'refusal', refusal: 'refused' }] }] },
+    output({ status: 'confirm', change: { ...fields, vanId: 'van-99' }, question: null, approximate: false }),
+    output({ status: 'confirm', change: { ...fields, minutes: 31 }, question: null, approximate: false }),
+    output({ malformed: true }),
+  ])('rejects an unusable upstream extraction %#', async body => {
+    const handler = createIntakeHandler(() => ({ key: 'fixture' }), async () => Response.json(body))
+    expect((await handler(request(report))).status).toBe(502)
+  })
+
+  it('handles rate limits, malformed provider JSON, and timeout', async () => {
+    const settings = () => ({ key: 'fixture', timeoutMs: 20 })
+    expect((await createIntakeHandler(settings, async () => new Response(null, { status: 429 }))(request(report))).status).toBe(429)
+    expect((await createIntakeHandler(settings, async () => new Response('invalid'))(request(report))).status).toBe(502)
+    const stalled: typeof fetch = (_input, init) => new Promise((_, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
     })
-    await withServer((_, reply) => reply.end('not JSON'), async endpoint => {
-      const intake = createIntakeHandler(() => ({ endpoint, key: 'test-only', model: 'fixture' }))
-      expect((await intake(request({ message: 'bad upstream', context }))).status).toBe(502)
-    })
+    expect((await createIntakeHandler(settings, stalled)(request(report))).status).toBe(504)
   })
 })
