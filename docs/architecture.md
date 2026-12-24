@@ -85,7 +85,9 @@ The in-app board uses the same states as the [Hermes Agent](https://github.com/N
 
 ## Optional language model
 
-`api/intake.ts` is off unless `LLM_API_KEY` is set on the server. It turns one message of up to 500 characters into a structured change, which is checked against known vans and sites and confirmed by the coordinator. It has a request limit and a timeout. Without it, a rule-based reader handles English and Chinese messages.
+`GET /api/intake` reports whether the server has enabled the optional OpenAI reader. `POST` sends the coordinator’s message and the permitted van and site context to the Responses API. The server validates the strict schema, known IDs and stated quantities, then returns a proposed change or a question in the report’s language. The interface labels the reader, supports cancellation and always requires explicit confirmation. Built-in rules take over if the service is disabled or fails.
+
+The default model is `gpt-6-luna` with low reasoning effort. The 12-second call uses `store: false`. See [deployment](deployment.md) for privacy, spending controls and the live model check.
 
 ## Limits
 

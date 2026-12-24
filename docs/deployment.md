@@ -2,12 +2,19 @@
 
 Not deployed yet. The plan is a Vercel project named `foodequity-swarm` with root directory `web`, install `pnpm install --frozen-lockfile`, build `pnpm build` and output `dist`. The main flow needs no environment variables.
 
-| Variable | Needed | Purpose |
+## Optional report reader
+
+| Server variable | Needed | Purpose |
 | --- | --- | --- |
-| `LLM_API_KEY` | No | Turns on the optional model function in `web/api`. Server only. |
-| `LLM_MODEL` | With a key | Model name |
-| `LLM_BASE_URL` | No | Another OpenAI-compatible endpoint |
+| `OPENAI_API_KEY` | Optional | Enables report extraction through the OpenAI Responses API |
+| `OPENAI_MODEL` | Optional | Overrides `gpt-6-luna` |
 
-Adding a key creates costs for anyone who opens the public site. Set a spending limit with the provider first.
+Leave the key unset to use the built-in rules. Add the key in the server environment only. For a local test use `web/.env.local`. Keep both variables out of browser configuration and generated assets. `GET /api/intake` advertises capability without returning credentials. `POST /api/intake` accepts same-origin JSON and uses a 12-second upstream timeout. The Vercel function allows 15 seconds so a timeout can return a response. The built-in reader takes over on timeout or provider failure.
 
-To roll back, promote the previous deployment in Vercel. There is no stored data to migrate.
+Only the report and known van IDs, site IDs and site names go to OpenAI. The request uses `store: false`. OpenAI abuse-monitoring logs may still be retained for up to 30 days. The interface tells people when OpenAI is enabled and asks them to omit personal data.
+
+The function rejects cross-origin requests and enforces a per-instance limit of eight valid requests per minute. Configure a project-level hard spending limit before public deployment in OpenAI Project settings → Limits → Edit spend limit → Enforce a hard limit. The function's limits do not impose a project-wide cost ceiling.
+
+The browser flow has been exercised with a fake upstream. Run `pnpm model:check` from `web` when the server key is configured to measure three fixed examples. Live model quality and hosted Vercel behavior are unverified. Estimated cost uses input and output tokens from the response, including reasoning in output. For the default model under the documented rates, USD = (input tokens × 0.10 + output tokens × 0.50) ÷ 1,000,000. It excludes discounts and uses no estimate for an unpriced override.
+
+To roll back, promote the previous Vercel deployment. The browser stores the simulation day locally.

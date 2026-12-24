@@ -22,7 +22,7 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-The build writes static assets to `dist/`. Playwright manages its own preview server on port 5182. The model integration tests use a temporary loopback HTTP server.
+The build writes static assets to `dist/`. Playwright manages its own preview server on port 5194 and injects a fake Responses upstream. For an alternate local dev port, use `pnpm dev --port 5195`.
 
 ## Data and experiment
 
@@ -37,7 +37,11 @@ The fixed experiment contract is in `bench/parameters.json`. The experiment runs
 
 ## Optional integrations
 
-`api/intake.ts` exports a Fetch-style POST handler for a server adapter. It stays disabled unless the server supplies `LLM_API_KEY`, `LLM_API_URL`, and `LLM_MODEL`. The browser interface uses rule-based intake. A server-hosted interface should tell the coordinator before sending a message to an OpenAI-compatible endpoint and present the validated response for explicit confirmation. The proxy has an in-process request limit and deadline. Tests exercise a fake server.
+`GET /api/intake` reports capability and `POST` reads a report through the OpenAI Responses API when `OPENAI_API_KEY` is set in the server environment. The default is `gpt-6-luna` with low reasoning effort. Set `OPENAI_MODEL` for an override. Both Vite dev and preview read the optional `web/.env.local` file on the server. Built-in rules handle intake when the model is disabled, unavailable or times out. Both readers require a coordinator to confirm the result.
+
+When enabled, the interface discloses that the report goes to OpenAI. The server sends the typed report plus van and site identifiers and site names. It requests `store: false`. See [deployment and privacy](../docs/deployment.md) for retention and spending controls.
+
+`pnpm model:check` uses three fixed examples with a configured server key and reports pass count, response time, input and output tokens, and estimated cost. This repository’s model tests use a fake upstream. Live model behavior is unverified.
 
 `pnpm hermes:sync run.json --board board-slug` imports simulated task histories to a named, existing local Hermes board. Omit `--board` to use the local CLI's selected board. Imports are idempotent for the same task history. A changed history is a new archival card. The adapter uses documented Kanban commands without assigning tasks or starting an agent. It has been tested with a fake `hermes` executable. [Hermes Kanban](https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/kanban.md)
 

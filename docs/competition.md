@@ -32,7 +32,7 @@ The same five steps are the video. Record at normal speed, start on the problem 
 | Is one rule correct? | That is the food bank's decision. The app shows the consequences. |
 | Is the swarm better than one solver? | Read the measured answer on the Results screen, including where it loses. |
 | Is the data real? | Neighbourhood shapes, population and low-income share are real. Sites, requests, costs and travel times are simulated. |
-| Where is the AI? | Separate agents read reports, bid for stops, recalculate the plan and return it when it fails. A language model can read free-text messages when a key is set. |
+| Where is the AI? | Separate agents read reports, bid for stops, recalculate the plan and return it when it fails. With a key set, GPT-6 Luna reads free-text reports, and the coordinator confirms each one before it counts. Built-in rules do the reading without a key. |
 
 ## Event facts
 
