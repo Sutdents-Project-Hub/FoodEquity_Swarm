@@ -1,7 +1,8 @@
-import { markUp, normalize as readable, shortName } from './intake-numbers.ts'
+import { amounts, markUp, normalize as readable, shortName } from './intake-numbers.ts'
 import { explain } from './intake-words.ts'
 import { isApproximate, matchesMessage, parseIntake } from './intake.ts'
 import type { IntakeContext, Reading } from './intake.ts'
+import { disruptionSchema } from './model.ts'
 import type { Disruption } from './model.ts'
 
 const han = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
@@ -124,8 +125,24 @@ function corrected(message: string, context: IntakeContext, reading: Reading): R
   ] }
 }
 
+/** "-5", "minus 5" and 負五. The reader finds the number and leaves the sign out. */
+const negative = /(?:(?<![\p{L}\p{N}])minus|負|(?<=(?![〇零一二兩三四五六七八九十百])\p{Script=Han})-)\s*(\d[\d,]*|[〇零一二兩三四五六七八九十百]+|[a-z]+(?:-[a-z]+)?)/gu
+
+/** Offers only changes that can be applied, and none when a sign was left out. */
+function usable(message: string, reading: Reading): Reading {
+  if (reading.status === 'confirm' || !reading.choices) return reading
+  const below = [...readable(message).matchAll(negative)].flatMap(([, number]) => amounts(number))
+  if (reading.choices.every(choice => disruptionSchema.safeParse(choice).success && !below.includes(amountOf(choice) ?? NaN))) return reading
+  const people = reading.choices.some(({ type }) => type === 'surge')
+  return { status: 'clarify', question: han.test(message)
+    ? people ? '只能回報比預定多出來的人數，最少 1 人。到底多了幾人？' : '時間最少要 1 分鐘，最多 480 分鐘。到底是幾分鐘？'
+    : people ? 'Only extra guests can be reported, and at least 1. How many are there?' : 'It has to be from 1 to 480 minutes. How many minutes is it?' }
+}
+
 /** `parseIntake` for a list with any site names. Names it can already find are read exactly as before. */
-export function readReport(message: string, context: IntakeContext): Reading {
+export const readReport = (message: string, context: IntakeContext) => usable(message, readTwins(message, context))
+
+function readTwins(message: string, context: IntakeContext): Reading {
   const { twins, context: known } = tellApart(message, context)
   const reading = readNamed(message, known)
   const changes = reading.status === 'confirm' ? [reading.change] : reading.choices ?? []

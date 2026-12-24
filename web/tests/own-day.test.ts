@@ -433,6 +433,16 @@ describe('one-sentence reports about own sites', () => {
       expect(readReport(message, own)).toMatchObject({ question: expect.stringContaining('20') })
     })
 
+    it.each(['20 more people at Annex, sorry, -5', '-5 more people at Annex', '20 more people at Annex, no wait, minus five', '20 more people at Annex, sorry, 0',
+      '東站多了20人，不對，-10人', '東站多了－10人', '東站多了負十人', '東站多了20人，不對，0人', 'Van 2 is late 20 minutes sorry 0', '2 號車會晚20分鐘，更正，0分鐘',
+    ])('never turns a negative number or zero into a change: %s', message => expect(amounts(message)).toEqual([]))
+
+    it('keeps the choices when the minus belongs to something else', () => {
+      expect(amounts('minus 5 outside, van 2 is stuck, 20 minutes')).toEqual([20, 20])
+      expect(amounts('Van 2 is late 20-30 minutes')).toEqual([20, 30])
+      expect(amounts('20 more at Annex - sorry - 30')).toEqual([20, 30])
+    })
+
     it('keeps the question when something else is corrected, and does not ask without a correction', () => {
       expect(readReport('東站多了20人，不對，是北站', own).choices).toEqual(['place-1', 'place-3'].map(siteId => ({ type: 'surge', siteId, added: 20 })))
       expect(amounts('Van 2 broke down, 40 minutes, sorry, all day')).toEqual([40, undefined])
