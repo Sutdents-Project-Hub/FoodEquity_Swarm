@@ -1,0 +1,200 @@
+{
+  "days": 120,
+  "plans": 1080,
+  "basic": {
+    "meals": 599007,
+    "cost": 385676.93
+  },
+  "own": {
+    "meals": 647218,
+    "cost": 400334.79
+  },
+  "moreMeals": 384,
+  "fewerMeals": 1,
+  "sameMeals": {
+    "plans": 695,
+    "basicCost": 219118.43,
+    "ownCost": 227939.43,
+    "basicOffRule": 110119,
+    "ownOffRule": 38306,
+    "cheaper": 206,
+    "dearer": 340,
+    "dearerButCloserToRule": 336
+  },
+  "byRouting": {
+    "fixed": {
+      "plans": 360,
+      "basic": {
+        "meals": 175299,
+        "cost": 127842.33
+      },
+      "own": {
+        "meals": 202913,
+        "cost": 141371.7
+      },
+      "moreMeals": 190,
+      "fewerMeals": 1,
+      "sameMeals": {
+        "plans": 169,
+        "basicCost": 48879.39,
+        "ownCost": 52675.62,
+        "basicOffRule": 25461,
+        "ownOffRule": 14228,
+        "cheaper": 37,
+        "dearer": 75,
+        "dearerButCloserToRule": 75
+      }
+    },
+    "central": {
+      "plans": 360,
+      "basic": {
+        "meals": 211683,
+        "cost": 130782.11
+      },
+      "own": {
+        "meals": 222113,
+        "cost": 129500.08
+      },
+      "moreMeals": 99,
+      "fewerMeals": 0,
+      "sameMeals": {
+        "plans": 261,
+        "basicCost": 85730.62,
+        "ownCost": 87240.36,
+        "basicOffRule": 40812,
+        "ownOffRule": 10757,
+        "cheaper": 82,
+        "dearer": 133,
+        "dearerButCloserToRule": 131
+      }
+    },
+    "swarm": {
+      "plans": 360,
+      "basic": {
+        "meals": 212025,
+        "cost": 127052.49
+      },
+      "own": {
+        "meals": 222192,
+        "cost": 129463.01
+      },
+      "moreMeals": 95,
+      "fewerMeals": 0,
+      "sameMeals": {
+        "plans": 265,
+        "basicCost": 84508.42,
+        "ownCost": 88023.45,
+        "basicOffRule": 43846,
+        "ownOffRule": 13321,
+        "cheaper": 87,
+        "dearer": 132,
+        "dearerButCloserToRule": 130
+      }
+    }
+  },
+  "fewer": [
+    {
+      "seed": 57,
+      "policy": "welfare",
+      "routing": "fixed",
+      "basicMeals": 460,
+      "ownMeals": 458
+    }
+  ],
+  "firstDays": {
+    "days": 3,
+    "plans": 27,
+    "basic": {
+      "meals": 43632,
+      "cost": 25204.21
+    },
+    "own": {
+      "meals": 44472,
+      "cost": 20696.35
+    },
+    "moreMeals": 14,
+    "fewerMeals": 0,
+    "sameMeals": {
+      "plans": 13,
+      "basicCost": 14143.6,
+      "ownCost": 10275.94,
+      "basicOffRule": 3619,
+      "ownOffRule": 1801,
+      "cheaper": 10,
+      "dearer": 3,
+      "dearerButCloserToRule": 3
+    },
+    "byRouting": {
+      "fixed": {
+        "plans": 9,
+        "basic": {
+          "meals": 13424,
+          "cost": 7512.79
+        },
+        "own": {
+          "meals": 13698,
+          "cost": 7291.44
+        },
+        "moreMeals": 4,
+        "fewerMeals": 0,
+        "sameMeals": {
+          "plans": 5,
+          "basicCost": 4638.37,
+          "ownCost": 4435.03,
+          "basicOffRule": 1935,
+          "ownOffRule": 1493,
+          "cheaper": 2,
+          "dearer": 3,
+          "dearerButCloserToRule": 3
+        }
+      },
+      "central": {
+        "plans": 9,
+        "basic": {
+          "meals": 15204,
+          "cost": 8800.37
+        },
+        "own": {
+          "meals": 15387,
+          "cost": 6764.51
+        },
+        "moreMeals": 5,
+        "fewerMeals": 0,
+        "sameMeals": {
+          "plans": 4,
+          "basicCost": 4675.02,
+          "ownCost": 2933.25,
+          "basicOffRule": 931,
+          "ownOffRule": 151,
+          "cheaper": 4,
+          "dearer": 0,
+          "dearerButCloserToRule": 0
+        }
+      },
+      "swarm": {
+        "plans": 9,
+        "basic": {
+          "meals": 15004,
+          "cost": 8891.05
+        },
+        "own": {
+          "meals": 15387,
+          "cost": 6640.41
+        },
+        "moreMeals": 5,
+        "fewerMeals": 0,
+        "sameMeals": {
+          "plans": 4,
+          "basicCost": 4830.22,
+          "ownCost": 2907.65,
+          "basicOffRule": 753,
+          "ownOffRule": 157,
+          "cheaper": 4,
+          "dearer": 0,
+          "dearerButCloserToRule": 0
+        }
+      }
+    },
+    "fewer": []
+  }
+}

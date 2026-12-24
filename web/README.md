@@ -36,7 +36,7 @@ To bring sites from a spreadsheet, choose **Import a list** and paste the rows o
 | `name` | site, 站名 | Yes |
 | `neighbourhood` | area, 社區 | Yes, unless `lat` and `lng` are filled in |
 | `lat`, `lng` | latitude, longitude, 緯度, 經度 | Instead of a neighbourhood |
-| `meals` | people, 份數 | Yes |
+| `meals` | people, 份數 | Yes. Whole numbers, such as 1200 or 1,200. |
 | `opens`, `closes` | from, to, 開始, 結束 | No. Blank means 9:00 to 12:00. Write times like 9:00 or 1:30 PM. |
 | `low_income_percent` | 低收入比例 | No. Blank uses the city's figure. |
 
@@ -52,6 +52,8 @@ pnpm experiment
 The data build needs Python 3 and curl. It downloads both official Toronto files into a temporary directory and writes the joined profiles, simplified GeoJSON, and source audit to `src/data/`. The source audit records the workbook rows, checks all 158 identifiers, and compares three original workbook cells per field with the generated data. Contains information licensed under the [Open Government Licence – Toronto](https://www.toronto.ca/city-government/data-research-maps/open-data/open-data-licence/). [Source audit](src/data/sources.json)
 
 The fixed experiment contract is in `bench/parameters.json`. The experiment runs all 18 configurations on the same 200 days. `bench/results/` contains paired confidence intervals, individual days, small exhaustive comparisons and measured timings. To verify deterministic content in a separate directory run `pnpm experiment --output /path/to/a/scratch/directory`. Timing depends on the machine and workload. [Experiment details](bench/README.md)
+
+`node --import tsx scripts/own-day-check.ts` plans 120 made-up own days with the current and the basic routes and writes `bench/results/own-day-check.json` in about a minute. Add a number for more or fewer days.
 
 ## Optional integrations
 

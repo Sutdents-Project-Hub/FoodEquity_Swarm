@@ -13,6 +13,10 @@ The paired comparison runs 200 distinct seeds and nine routing-policy combinatio
 
 `summary.json` contains means, paired intervals and seeds for each losing comparison. `days.json` contains the inputs and outcomes for every day. `small-cases.json` records exact and heuristic outcomes. `demo-scenarios.json` records entry-state outcomes for normal operation and the five disruption types. `timing.json` records host-dependent observations. These describe the simulator and are insufficient to estimate Toronto outcomes.
 
+## A food bank's own day
+
+`node --import tsx scripts/own-day-check.ts` compares the routes of an own day with the basic routes above, on made-up lists of sites. It writes `results/own-day-check.json`. It is separate from the recorded experiment and has no part in its results. [What it shows](../../docs/architecture.md#a-food-banks-own-day)
+
 ## Report reading
 
 `intake/tuned.json` holds the sentences the reading rules were written with, and `intake/held-out.json` holds sentences written after the rules were frozen. `pnpm intake:check` writes `results/intake-reading.json`. Its `heldOut.firstRun` is stored once and never replaced. `heldOut.current` appears when the rules have changed since then, and is no longer independent. The script stops if the held-out sentences are edited. To test new rules fairly, write a new set.

@@ -8,11 +8,13 @@ web/
     model.ts       types and Zod schemas
     world.ts       sites, vans, stock, travel times, disruptions
     policy.ts      equal shares, low-income areas first, weighted shares
-    routing.ts     fixed, central, swarm bidding and reloads
+    routing.ts     fixed, central, swarm bidding and reloads, as the experiment recorded them
+    own-routing.ts the same three methods for a food bank's own day
     review.ts      independent recalculation and limits
     coordinator.ts board, events and approval
     forecast.ts    where the day stands, and the plan before a setback, unchanged and replanned
-    hours.ts       when a day starts and ends, and how long the route search may take
+    hours.ts       when a day starts and ends
+    numbers.ts     whole numbers and decimals as people type them
     own-day.ts     a food bank's own form, what is missing or impossible in it, and the day it makes
     own-csv.ts     site lists in and out
     own-report.ts  one-sentence reports for sites with any name
@@ -37,20 +39,23 @@ web/
 | | Demo day | Own day |
 | --- | --- | --- |
 | Hours | 8:00 to 14:00 | First van out to last van back |
-| Low-income requests | Census rate times 1.65 | The share typed for each site. It starts at the census rate, without the 1.65. |
+| Low-income requests | Census rate times 1.65 | The share typed for each site. It starts at the census rate, without the 1.65. Extra guests count with the same share, never with the rounded number of a small site. |
 | Spending limit after a setback | A low demo limit | None until a person sets one |
 | Next day | New simulated requests | The same sites, vans and food, plus open requests and the rule last used. It starts a new saved session, so the app opens as fast after a month as on day one. |
 | Time at each site, average speed | 4 minutes, 26 km/h | Typed under Vans. They start at 10 minutes, our guess, and 26 km/h. Loading stays at 5 minutes. |
-| Route search limit | 950 evaluations | 950, or sites squared times vans when that is more. Tidying gets four times as many. |
-| Tidying routes | None | After Central or Swarm builds routes, stops move between vans until no single change delivers more meals, or as many for less. The better of the plans before and after is kept. |
-| Second trips | The rule shares the remaining food again | A second trip brings only what the first still owes. Unless it finishes a site's share, a stop gets at least 10 meals and leaves at least 10 for later. |
-| Sites no van can reach | The rule sets food aside for them | Their share goes to the other sites on the second trip |
+| Planning the two loads | The second load is planned after the first is settled | Both loads of every van are planned together, so a van may come home early, wait for a later batch or save its second load for a site that opens late |
+| Route search | 950 evaluations, one pass | Starts from the bids or the central planner, from full loads, from short trips and from the basic routes of the demo day. Then stops, loads and waiting times change while that brings more meals, or as many meals closer to the rule and for less. |
+| Handing out the food | The rule shares the remaining food again for the second load | The rule names a site for each meal, and the meal counts only if a van can bring it. Meals already placed move to another van or batch to make room. |
+| A site split over two trips | Whatever is left | Each visit brings at least 10 meals where vans and food allow it, such as 291 and 10. This never holds food back: two visits of 10 and 9 are fine when that is all a van can carry. |
+| Sites no van can reach | The rule sets food aside for them | Their share goes to the other sites |
+| Fixed routes | The morning routes, with a rescue near the end | Vans keep their own sites in the usual order, but may leave one out or come home in between |
+| Order of the rows | Not relevant | The same list gives the same routes in any order. Ties go by site name. |
 
-The last four rows came from trying real-looking lists. Building routes one stop at a time could send the first van through seven sites across the city and leave one for the second. With short food, every site got a second visit for two or three meals. In a one-off check of 1,104 plans on random lists of 7 to 40 sites, the estimated cost fell by 22% in total. One plan delivered 4 fewer meals. All others delivered as many or more. The recorded experiment keeps the older routing, so its results include none of this.
+The rows about routes came from trying real-looking lists. The basic routing fills the first load as far as it goes, so a van could miss a site that opens late, stay at the depot all day because the first batch would expire on the way, or bring one site two loads while its neighbour got nothing. [`scripts/own-day-check.ts`](../web/scripts/own-day-check.ts) compares the two on 1,080 plans: 120 made-up lists of 1 to 40 sites, under every rule and routing method. In total the own-day routes bring 8.0% more meals and cost 3.8% more, so a meal costs 3.9% less. 384 plans bring more meals, 695 bring as many and one brings 2 fewer. They are not always cheaper. Of the 695 plans with as many meals, 206 cost less and 340 cost more, together 4.0% more. 336 of those 340 follow the sharing rule more closely: over the 695 plans, meals that went to another site than the rule names fell from 110,119 to 38,306. [Result](../web/bench/results/own-day-check.json) The recorded experiment keeps the basic routing, so its results include none of this.
 
 `findStops` lists what must be filled in or fixed before planning. `findWarnings` names what will leave people waiting: a site no van can reach while it is open, food that expires on the way, or too little food or space.
 
-Site lists come in as comma, semicolon or tab separated text with English or Chinese column names. A row with a problem is left out and explained by row and column. The other rows go in. A name that already exists updates that site. An unknown neighbourhood gets up to three close names to pick from. Cells are only ever shown as text, and an exported cell that starts like a formula gets a leading apostrophe.
+Site lists come in as comma, semicolon or tab separated text with English or Chinese column names. A row with a problem is left out and explained by row and column. The other rows go in. Nothing is guessed: `1,200` is a number of meals, but `1,5` and `10%` are not, and `08:01:99` is not a time. A name that already exists updates that site. An unknown neighbourhood gets up to three close names to pick from. Cells are only ever shown as text, and an exported cell that starts like a formula gets a leading apostrophe.
 
 | Key in local storage | Holds |
 | --- | --- |
@@ -124,7 +129,7 @@ A rule sets targets. Routing decides what can physically arrive, then left-over 
 
 A van reloads only once it is really back at the depot. If it breaks down on the way home, that means after the repair and the rest of the drive.
 
-People and meals are both conserved in every state. On time plus waiting equals requests. On time plus late plus discarded plus undelivered equals stock. Meals count as discarded when they expire before the day ends, and as undelivered when they are still good. After several setbacks, the earlier ones count as already replanned. A report the engine refuses never becomes the setback to compare with, live or after a refresh. This is not the same as the experiment's fixed morning routes, which start from a geographic sequence without optimization.
+People and meals are both conserved in every state. On time plus waiting equals requests. On time plus late plus discarded plus undelivered equals stock. Meals count as discarded when they expire before the day ends, and as undelivered when they are still good. After several setbacks, the earlier ones count as already replanned. A report the engine refuses changes nothing, also not the clock, and never becomes the setback to compare with, live or after a refresh. This is not the same as the experiment's fixed morning routes, which start from a geographic sequence without optimization.
 
 ## Where the day stands
 
@@ -134,7 +139,7 @@ People and meals are both conserved in every state. On time plus waiting equals 
 | --- | --- |
 | `estimate` | Nothing is reviewed yet. The numbers are a forecast. |
 | `reviewed` | A plan passed review and waits for approval |
-| `returned` | No plan passed. Today offers the spending limit, a repair time or closing the day, and claims no improvement. |
+| `returned` | No plan passed. Today offers the spending limit, a repair time or closing the day, and claims no improvement. When every van has made its two trips, only closing the day is left. |
 | `approved` | Vans follow an approved plan. It stays in force, with its own rule, limit and figures, until another plan is approved, even if a later review is returned. |
 | `lapsed` | A late receipt changed the remaining times, so the rest needs a new plan |
 | `closed` | The day is over. Only confirmed drops count. |
@@ -149,7 +154,7 @@ Confirmed drops replace the planned figures of the approved plan, so a short del
 | Central replanning | One solver rebuilds all routes with insertion and local search |
 | Swarm replanning | Each van agent bids on open stops with its true added cost and lateness (contract net). The best bid wins, then vans may trade stops. |
 
-Central and Swarm get the same deterministic search budget and the same limits. Each van can return to the depot and load once more within its shift. A breakdown takes it out for the day unless Intake provides repair minutes. A repair time reported later brings it back. Food still on a broken van away from the depot stays unavailable until projected return. A day-long failure leaves that cargo out of available stock and the use-by clock still applies. Also measure how many stops change for drivers. Report the winner, even if it is not Swarm.
+Central and Swarm get the same deterministic search budget and the same limits. Each van can return to the depot and load once more within its shift. A load that has left counts for the whole shift, also after a new plan, and Review counts loads for itself. A van called back halfway has used that load. A breakdown takes it out for the day unless Intake provides repair minutes. A repair time reported later brings it back. Food still on a broken van away from the depot stays unavailable until projected return. A day-long failure leaves that cargo out of available stock and the use-by clock still applies. Also measure how many stops change for drivers. Report the winner, even if it is not Swarm.
 
 ## Agents
 
@@ -175,6 +180,8 @@ The in-app board uses five of the [Hermes Agent](https://github.com/NousResearch
 - These always lead to a question: denials, reports that are over, another day, plans, conditions, questions, requests, hearsay, estimates, ranges, corrections, two events in one message, a fault that is not the van itself, and text that looks like code or an order.
 - A tow truck's arrival is not a repair time, a head count is not an increase, and "expires in 30 minutes" counts from now while the plan counts from pickup.
 - A breakdown without a repair time is read as out for the rest of the day. The card says so before anyone applies it.
+
+`own-report.ts` wraps these rules for site names of any kind. A name typed exactly as a site has it means that site. When two names differ only in simplified and traditional characters, capitals or spacing and the message fits neither exactly, it asks which one and shows the neighbourhood beside each. A report that corrects its own number offers both numbers. When only the first one can be read, it asks again without offering the number that was taken back.
 
 [Evaluation](evaluation.md#reading-a-one-sentence-report) records how often it reads correctly.
 
