@@ -1,47 +1,30 @@
 import { groups, outstanding, total, zero } from './model'
-import type { Batch, Demand, Leg, Options, Plan, Portion, Receipt, Site, Snapshot, Trip, Unmet, Van } from './model'
+import type { Demand, Leg, Options, Plan, Portion, Receipt, Site, Snapshot, Trip, Unmet, Van } from './model'
 import { parameters as p } from './parameters'
-import { dayEnd, firstLoad, paceOf, searchBudget, smallDrop } from './hours'
-import { allocate } from './policy'
-import { availableAt, closureDelay, distance, loadsLeft, travelTime } from './world'
+import { dayEnd, firstLoad, paceOf } from './hours'
+import { allocate, bySite } from './policy'
+import { availableAt, closureDelay, distance, inventory, loadsLeft, travelTime } from './world'
+import type { Lot } from './world'
 import { measure } from './metrics'
+import { planOwnRoutes } from './own-routing'
 
 type Timing = { site: Site; ready: number; arrive: number; maxStock: number }
 type Run = Omit<Trip, 'stops'> & { timings: Timing[] }
 type Route = { van: Van; sites: Site[]; run: Run | undefined; meals: number }
 type Offer = { route: Route; sites: Site[]; run: Run; meals: number; score: number }
 
-type Lot = Batch & { key: string }
-
-function inventory({ world, receipts, holds }: Snapshot): Lot[] {
-  const remainingBatches = Object.fromEntries(world.stock.map(batch => [batch.id, batch.meals]))
-  for (const receipt of receipts) for (const portion of receipt.portions) remainingBatches[portion.batchId] -= portion.meals
-  return world.stock.flatMap(batch => {
-    const held = holds.filter(hold => hold.batchId === batch.id && hold.until > world.now)
-    const unheld = remainingBatches[batch.id] - held.reduce((sum, hold) => sum + hold.meals, 0)
-    return [
-      { ...batch, key: batch.id, meals: unheld },
-      ...held.map((hold, index) => ({ ...batch, key: `${batch.id}/${index}`, readyAt: hold.until, meals: hold.meals })),
-    ]
-  }).filter(lot => lot.useBy >= Math.max(lot.readyAt, world.now) && lot.meals > 0)
-    .sort((a, b) => a.useBy - b.useBy || a.key.localeCompare(b.key, 'en'))
-}
-
 export function planRoutes(snapshot: Snapshot, options: Options, ceiling = Infinity, economy = false): Plan {
-  const plan = buildPlan(snapshot, options, ceiling, economy, false)
-  if (!snapshot.world.own || options.routing === 'fixed') return plan
-  const tidied = buildPlan(snapshot, options, ceiling, economy, true)
-  const [before, after] = [plan.metrics, tidied.metrics]
-  return after.onTime > before.onTime || after.onTime === before.onTime && after.cost <= before.cost ? tidied : plan
+  return (snapshot.world.own ? planOwnRoutes : simulatedRoutes)(snapshot, options, ceiling, economy)
 }
 
-function buildPlan(snapshot: Snapshot, options: Options, ceiling: number, economy: boolean, tidying: boolean): Plan {
+/** The routing the experiment recorded. A food bank's own day has its own, and `scripts/own-day-check.ts` compares the two. */
+export function simulatedRoutes(snapshot: Snapshot, options: Options, ceiling = Infinity, economy = false): Plan {
   const stock = inventory(snapshot)
   // Explain both waves using the same starting supply used to set the first targets.
   const availableMeals = stock.reduce((sum, lot) => sum + lot.meals, 0)
   const { world, departed } = snapshot
   const able = (loads: number) => world.vans.filter(van => loadsLeft(van, departed) >= loads)
-  const first = planWave({ ...snapshot, world: { ...world, vans: able(1) } }, options, stock, 1, ceiling, economy, tidying)
+  const first = planWave({ ...snapshot, world: { ...world, vans: able(1) } }, options, stock, 1, ceiling, economy)
   const vans = able(2)
   if (!vans.length || !first.stock.length || !first.unmet.length) return assemble(first.trips, first.unmet)
   const reserved: Receipt[] = first.trips.flatMap(trip => trip.stops.map(stop => ({
@@ -54,7 +37,7 @@ function buildPlan(snapshot: Snapshot, options: Options, ceiling: number, econom
   const second = planWave({
     ...snapshot, world: { ...world, vans }, anchors, receipts: [...snapshot.receipts, ...reserved],
     accruedCost: snapshot.accruedCost + firstCost,
-  }, options, first.stock, 2, ceiling, economy, tidying, world.own && first.owed)
+  }, options, first.stock, 2, ceiling, economy)
   return assemble([...first.trips, ...second.trips], second.unmet, second)
 
   function assemble(trips: Trip[], unmet: Unmet[], second?: typeof first): Plan {
@@ -75,17 +58,15 @@ function buildPlan(snapshot: Snapshot, options: Options, ceiling: number, econom
   }
 }
 
-function planWave(snapshot: Snapshot, options: Options, stock: Lot[], wave: number,
-  ceiling: number, economy: boolean, tidying: boolean, owed?: Record<string, Demand>) {
+function planWave(snapshot: Snapshot, options: Options, stock: Lot[], wave: number, ceiling: number, economy: boolean) {
   const { world, effects, receipts, anchors } = snapshot
-  const budget = searchBudget(world)
   const { service } = paceOf(world)
-  const operationLimit = world.vans.some(van => (van.tripLimit ?? 2) > 1) ? Math.floor(budget / 2) : budget
+  const operationLimit = world.vans.some(van => (van.tripLimit ?? 2) > 1) ? Math.floor(p.routingBudget / 2) : p.routingBudget
   const fixedCost = snapshot.accruedCost + (world.backup ? p.backupFixedCost : 0)
   const remaining = Object.fromEntries(stock.map(lot => [lot.key, lot.meals]))
   const supply = stock.reduce((sum, lot) => sum + lot.meals, 0)
   const needs = Object.fromEntries(world.sites.map(site => [site.id, outstanding(site, receipts)]))
-  const targets = owed ? settle(owed) : allocate(world.sites, needs, supply, options)
+  const targets = allocate(world.sites, needs, supply, options)
   const routes: Route[] = world.vans.map(van => ({ van, sites: [], run: undefined, meals: 0 }))
   const distances = new Map<string, number>()
   let operations = 0
@@ -177,24 +158,6 @@ function planWave(snapshot: Snapshot, options: Options, stock: Lot[], wave: numb
     route.sites = sites
     route.run = run
     route.meals += meals
-  }
-
-  /**
-   * On a food bank's own day the rule shares the food once. A second trip brings what the first still owes, not a few
-   * meals for everyone again. Food set aside for a site that no van can reach goes to the others.
-   */
-  function settle(owed: Record<string, Demand>) {
-    const closed = world.sites.filter(site => !world.vans.some(van => scheduleForReason(van, site)))
-    const open = { ...owed, ...Object.fromEntries(closed.map(site => [site.id, zero()])) }
-    const spare = supply - Object.values(open).reduce((sum, share) => sum + total(share), 0)
-    if (spare < smallDrop) return open
-    const left = Object.fromEntries(world.sites.map(({ id }) => [id, {
-      lowIncome: needs[id].lowIncome - open[id].lowIncome, other: needs[id].other - open[id].other,
-    }]))
-    const extra = allocate(world.sites, left, spare, options, Object.fromEntries(closed.map(site => [site.id, 0])))
-    return Object.fromEntries(world.sites.map(({ id }) => [id, {
-      lowIncome: open[id].lowIncome + extra[id].lowIncome, other: open[id].other + extra[id].other,
-    }]))
   }
 
   const active = world.sites.filter(site => total(targets[site.id]) > 0)
@@ -313,96 +276,12 @@ function planWave(snapshot: Snapshot, options: Options, stock: Lot[], wave: numb
     }
   }
 
-  if (tidying) tidy()
-
-  /**
-   * Building routes one stop at a time can send the first van across the whole city and leave the next one idle.
-   * On a food bank's own day this moves stops until no single change delivers more meals, or as many for less.
-   * The simulated days leave it out, so the recorded experiment stays as it was. `planRoutes` keeps the better plan.
-   */
-  function tidy() {
-    const limit = operations + budget * 4
-    type Change = { route: Route; sites: Site[] }
-    const returns = wave === 1 && world.vans.some(van => (van.tripLimit ?? 2) > 1)
-    /** What a van can hand out. When it can come back, the last few meals on board are not worth a stop of their own. */
-    const load = (van: Van, sites: Site[]) => {
-      let room = van.capacity
-      for (const site of sites) {
-        const wanted = total(targets[site.id])
-        const meals = Math.min(room, wanted)
-        if (meals === wanted || !returns || Math.min(meals, wanted - meals) >= smallDrop) room -= meals
-      }
-      return van.capacity - room
-    }
-    /** Once drivers know their stops, a small saving is not worth changing them. */
-    const moved = (van: Van, sites: Site[]) => sites.filter(site =>
-      snapshot.baseline[site.id] && snapshot.baseline[site.id].vanId !== van.id).length * 2
-    const attempt = (...changes: Change[]) => {
-      let gain = 0
-      let saving = 0
-      for (const { route, sites } of changes) gain += load(route.van, sites) - load(route.van, route.sites)
-      if (gain < 0) return false
-      const runs: (Run | undefined)[] = []
-      let cost = 0
-      for (const { route, sites } of changes) {
-        operations++
-        const run = sites.length ? schedule(route.van, sites) : undefined
-        if (sites.length && !run) return false
-        runs.push(run)
-        cost += (run?.cost ?? 0) - (route.run?.cost ?? 0)
-        saving += moved(route.van, route.sites) - moved(route.van, sites)
-      }
-      if (!gain && saving - cost < .01) return false
-      if (ceiling !== Infinity && fixedCost + cost + routes.reduce((sum, route) => sum + (route.run?.cost ?? 0), 0) > ceiling + 1e-8) return false
-      changes.forEach(({ route, sites }, index) => Object.assign(route, { sites, run: runs[index], meals: load(route.van, sites) }))
-      return true
-    }
-    const insert = (site: Site) => routes.some(route => {
-      for (let to = 0; to <= route.sites.length; to++) if (attempt({ route, sites: route.sites.toSpliced(to, 0, site) })) return true
-      return false
-    })
-    const leaveOut = (route: Route) => route.sites.some((_, at) => attempt({ route, sites: route.sites.toSpliced(at, 1) }))
-    const move = (from: Route, to: Route) => {
-      for (let a = 0; a < from.sites.length; a++) {
-        const rest = from.sites.toSpliced(a, 1)
-        for (let b = 0; b <= (from === to ? rest : to.sites).length; b++) {
-          if (from === to ? attempt({ route: from, sites: rest.toSpliced(b, 0, from.sites[a]) })
-            : attempt({ route: from, sites: rest }, { route: to, sites: to.sites.toSpliced(b, 0, from.sites[a]) })) return true
-        }
-      }
-      return false
-    }
-    const turn = (route: Route) => {
-      for (let a = 0; a < route.sites.length - 1; a++) for (let b = a + 2; b <= route.sites.length; b++) {
-        if (attempt({ route, sites: [...route.sites.slice(0, a), ...route.sites.slice(a, b).reverse(), ...route.sites.slice(b)] })) return true
-      }
-      return false
-    }
-    const crossEnds = (left: Route, right: Route) => {
-      for (let a = 0; a <= left.sites.length; a++) for (let b = 0; b <= right.sites.length; b++) {
-        if (attempt({ route: left, sites: [...left.sites.slice(0, a), ...right.sites.slice(b)] },
-          { route: right, sites: [...right.sites.slice(0, b), ...left.sites.slice(a)] })) return true
-      }
-      return false
-    }
-    const pairs = routes.flatMap((left, index) => routes.slice(index + 1).map(right => [left, right] as const))
-    for (let changed = true; changed && operations < limit;) {
-      const placed = new Set(routes.flatMap(route => route.sites))
-      changed = active.filter(site => !placed.has(site)).some(insert)
-      for (const step of [
-        ...routes.map(route => () => leaveOut(route)), ...routes.flatMap(from => routes.map(to => () => move(from, to))),
-        ...routes.map(route => () => turn(route)),
-        ...pairs.map(([left, right]) => () => crossEnds(left, right)),
-      ]) while (operations < limit && step()) { changed = true; trades++ }
-    }
-  }
-
   const freshInventory = { ...remaining }
   const shipped = Object.fromEntries(world.sites.map(site => [site.id, zero()]))
   const assigned = new Map<string, Portion[]>()
   const capacity = new Map(world.vans.map(van => [van.id, van.capacity]))
   let timings = routes.flatMap(route => route.run?.timings.map(timing => ({ ...timing, route })) ?? [])
-    .sort((a, b) => a.arrive - b.arrive || a.site.id.localeCompare(b.site.id, 'en'))
+    .sort((a, b) => a.arrive - b.arrive || bySite(a.site, b.site))
 
   function fill(timing: typeof timings[number], requested: Demand) {
     const { route, site, arrive } = timing
@@ -546,9 +425,6 @@ function planWave(snapshot: Snapshot, options: Options, stock: Lot[], wave: numb
 
   return {
     trips, targets, unmet, operations, trades, bids,
-    owed: Object.fromEntries(world.sites.map(({ id }) => [id, {
-      lowIncome: Math.max(0, targets[id].lowIncome - shipped[id].lowIncome), other: Math.max(0, targets[id].other - shipped[id].other),
-    }])),
     stock: stock.flatMap(lot => remaining[lot.key] ? [{ ...lot, meals: remaining[lot.key] }] : []),
   }
 }

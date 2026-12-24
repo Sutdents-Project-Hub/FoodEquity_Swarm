@@ -12,7 +12,7 @@ import type { Place, Setup } from '../src/engine/own-day'
 import { planRoutes } from '../src/engine/routing'
 import { readReport, supportsChange } from '../src/engine/own-report'
 import { parseIntake } from '../src/engine/intake'
-import { createWorld, neighbourhoods, random } from '../src/engine/world'
+import { createWorld, distance, neighbourhoods, random } from '../src/engine/world'
 import { checkTotals } from './support'
 
 function setup(meals: number[], vans = 2, change: Partial<Setup> = {}): Setup {
@@ -86,7 +86,9 @@ describe('a day a food bank enters itself', () => {
     }
     const [quick, slow, crawl] = [{ stay: 4, speed: 26 }, { stay: 20, speed: 26 }, { stay: 4, speed: 13 }].map(drive)
     expect(quick.stops[1].ready - quick.stops[0].arrive + 16).toBe(slow.stops[1].ready - slow.stops[0].arrive)
-    expect(crawl.legs[0].arrive - crawl.legs[0].depart).toBeGreaterThan(1.9 * (quick.legs[0].arrive - quick.legs[0].depart) - 2)
+    for (const [{ legs }, speed] of [[quick, 26], [crawl, 13]] as const) {
+      expect(legs.map(leg => leg.arrive - leg.depart)).toEqual(legs.map(leg => Math.ceil(distance(leg.from, leg.to) / speed * 60)))
+    }
     // Review works out every arrival by itself, so an approved plan means that both agree.
     let day = startDay(ownWorld(setup([60, 70, 80, 40], 2, { pace: { stay: 17, speed: 31 } })))
     day = run(day, { type: 'plan', options: { policy: 'equal', routing: 'swarm', welfareWeight: 1 } })

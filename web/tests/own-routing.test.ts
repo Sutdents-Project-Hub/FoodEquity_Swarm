@@ -2,16 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { applyChange, comparePolicies, dispatch, evaluatePlan, nextStop, startDay } from '../src/engine/coordinator'
 import type { Command, DayState } from '../src/engine/coordinator'
 import { forecastDay } from '../src/engine/forecast'
-import type { Options } from '../src/engine/model'
+import type { Options, Plan, World } from '../src/engine/model'
 import { importSites } from '../src/engine/own-csv'
-import { newSetup, newVan, ownWorld } from '../src/engine/own-day'
+import { findStops, newSetup, newVan, ownWorld } from '../src/engine/own-day'
 import type { Setup } from '../src/engine/own-day'
 import { reviewPlan } from '../src/engine/review'
 import { planRoutes } from '../src/engine/routing'
-import { createWorld, initialSnapshot } from '../src/engine/world'
-import { openWorker } from './support'
+import { createWorld, initialSnapshot, neighbourhoods, random } from '../src/engine/world'
+import { checkTotals, openWorker } from './support'
 
 const short = 'name,neighbourhood,meals'
+const long = `${short},opens,closes,low_income_percent`
 type Food = { meals: number; readyAt: number; useBy: number }[]
 
 /** A day typed the way a food bank types it: a list of sites, food and the size of each van. */
@@ -23,6 +24,65 @@ function list(rows: string[], food: number | Food, capacities = [300]): Setup {
 const open = (...of: Parameters<typeof list>) => startDay(ownWorld(list(...of)))
 const run = (day: DayState, ...commands: Command[]) => commands.reduce(dispatch, day)
 const mealsAt = (stop: { portions: { meals: number }[] }) => stop.portions.reduce((sum, portion) => sum + portion.meals, 0)
+/** Who gets what, by name, so that two lists in another order can be compared. */
+function drops({ trips }: Plan, world: World) {
+  const name = (id: string) => world.sites.find(site => site.id === id)!.name
+  return trips.map(trip => trip.stops.map(stop => `${name(stop.siteId)} ${mealsAt(stop)} at ${stop.arrive}`))
+}
+const free = ['central', 'swarm'] as const
+const each = (day: DayState, check: (plan: Plan, label: string) => void) => {
+  for (const routing of free) for (const { policy, plan, rejections } of comparePolicies(day, routing)) {
+    expect(plan, `${routing}, ${policy}: ${JSON.stringify(rejections)}`).toBeDefined()
+    check(plan!, `${routing}, ${policy}`)
+  }
+}
+
+describe('routes for a food bank’s own day', () => {
+  it('leaves with a later batch when the first one cannot arrive in time', () => {
+    const day = open([short, 'A,Annex,100'], [{ meals: 10, readyAt: 480, useBy: 510 }, { meals: 100, readyAt: 515, useBy: 840 }])
+    each(day, (plan, label) => {
+      expect(drops(plan, day.snapshot.world), label).toEqual([['A 100 at 540']])
+      expect(plan.trips[0].loadAt, label).toBe(515)
+    })
+    // The same holds when the later batch is for another site, and when a van has two loads.
+    const two = open([long, 'A,Annex,40,08:00,08:40,0', 'B,Annex,60,08:00,14:00,0'], [{ meals: 40, readyAt: 480, useBy: 530 }, { meals: 60, readyAt: 600, useBy: 840 }])
+    each(two, (plan, label) => expect(plan.metrics.onTime, label).toBe(100))
+  })
+
+  it('comes home between two sites when that brings more meals over the whole day', () => {
+    for (const capacity of [60, 50]) {
+      const day = open([long, 'A,Annex,100,08:00,14:00,0', 'B,Annex,100,13:30,14:00,0'], 100, [capacity])
+      each(day, (plan, label) => {
+        expect(plan.metrics.onTime, `${label}, ${capacity}`).toBe(100)
+        expect(plan.trips.map(trip => trip.stops.map(mealsAt)), `${label}, ${capacity}`).toEqual([[50], [50]])
+        // A could take more, but the food is gone. Nothing was wrong with its hours.
+        expect(plan.unmet.map(entry => entry.code), `${label}, ${capacity}`).toEqual(['share', 'share'])
+      })
+    }
+  })
+
+  it('shares equally when every plan brings the same number of meals, whatever the order of the rows', () => {
+    const rows = ['A,Annex,300,08:00,14:00,0', 'B,Annex,300,08:00,14:00,0']
+    const [one, other] = [rows, rows.toReversed()].map(sites => open([long, ...sites], 600, [100]))
+    each(one, (plan, label) => expect(drops(plan, one.snapshot.world).flat().map(text => text.slice(0, 5)), label).toEqual(['A 100', 'B 100']))
+    for (const routing of free) {
+      const [first, second] = [one, other].map(day => comparePolicies(day, routing).map(({ plan }) => drops(plan!, day.snapshot.world)))
+      expect(second).toEqual(first)
+    }
+  })
+
+  it('splits a site into two useful drops, and never leaves food behind for the sake of a tidy one', () => {
+    const large = open([short, 'A,Annex,301'], 301)
+    each(large, (plan, label) => expect(plan.trips.map(trip => trip.stops.map(mealsAt)), label).toEqual([[291], [10]]))
+    // Nine meals are fewer than ten, but nine people can still eat them.
+    const small = open([long, 'A,Annex,20,09:00,12:00,0', 'B,Annex,20,07:00,07:30,0'], 19, [10])
+    each(small, (plan, label) => {
+      expect(plan.metrics.onTime, label).toBe(19)
+      expect(plan.trips.map(trip => trip.stops.map(mealsAt)), label).toEqual([[10], [9]])
+      expect(plan.unmet.map(entry => [entry.siteId, entry.code]), label).toEqual([['place-1', 'supply'], ['place-2', 'window']])
+    })
+  })
+})
 
 describe('two loads a day for each van, whatever plan they belong to', () => {
   const options: Options = { policy: 'equal', routing: 'swarm', welfareWeight: 2.4 }
@@ -149,4 +209,35 @@ describe('low-income requests on an own day', () => {
     const { requests } = applyChange(snapshot, { type: 'surge', siteId: site.id, added: 30 }).world.sites[0]
     expect(requests.lowIncome - site.requests.lowIncome).toBe(Math.round(30 * site.requests.lowIncome / (site.requests.lowIncome + site.requests.other)))
   })
+})
+
+describe('random own days', () => {
+  it('keep every limit, use up what can be delivered, and do not depend on the order of the lists', () => {
+    const next = random(20261225)
+    const int = (min: number, max: number) => min + Math.floor(next() * (max - min + 1))
+    const pick = <T,>(values: T[]) => values[int(0, values.length - 1)]
+    for (let round = 0; round < 15; round++) {
+      const setup = newSetup()
+      for (let index = int(1, 12); index > 0; index--) {
+        const { id, point } = pick(neighbourhoods)
+        const opens = int(24, 48) * 15
+        setup.sites.push({ id: `place-${setup.sites.length + 1}`, name: `${pick([...'ABCDEF'])}${index}`, neighbourhoodId: id, point, meals: int(1, 150), opens, closes: opens + int(2, 16) * 15, lowIncome: pick([0, 20, 50, 100]) })
+      }
+      setup.vans = Array.from({ length: int(1, 3) }, () => ({ ...newVan(), capacity: pick([10, 40, 100, 300]), out: pick([420, 480, 540]), back: pick([780, 840, 960]) }))
+      setup.food = Array.from({ length: int(1, 4) }, () => { const readyAt = pick([420, 480, 510, 600]); return { meals: int(5, 300), readyAt, useBy: readyAt + pick([45, 90, 240, 400]) } })
+      expect(findStops(setup)).toEqual([])
+      const mixed = { ...setup, sites: setup.sites.toReversed().map((site, index) => ({ ...site, id: `place-${index + 1}` })), food: setup.food.toReversed() }
+      const [world, turned] = [setup, mixed].map(value => ownWorld(value))
+      for (const policy of ['equal', 'low-income', 'welfare'] as const) for (const routing of ['fixed', 'central', 'swarm'] as const) {
+        const label = `round ${round}, ${policy}, ${routing}`
+        const snapshot = initialSnapshot(world)
+        const plan = planRoutes(snapshot, { policy, routing, welfareWeight: 2.4 })
+        const { issues } = reviewPlan(snapshot, plan)
+        expect(issues.filter(issue => issue.code !== 'no-service'), label).toEqual([])
+        checkTotals(plan, label)
+        for (const van of world.vans) expect(plan.trips.filter(trip => trip.vanId === van.id).length, label).toBeLessThanOrEqual(2)
+        expect(drops(planRoutes(initialSnapshot(turned), { policy, routing, welfareWeight: 2.4 }), turned), label).toEqual(drops(plan, world))
+      }
+    }
+  }, 60_000)
 })

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { minute, pointSchema, worldSchema, zero } from './model'
 import type { Demand, Options, Point, Site, World } from './model'
 import { parameters as p } from './parameters'
+import { bySite } from './policy'
 import { bearing, distance, neighbourhoods, orderMorning, travelTime } from './world'
 
 /** What one browser can plan in a few seconds. Larger numbers are usually typing mistakes. */
@@ -108,17 +109,19 @@ export function totals({ sites, vans, food }: Setup) {
 export function ownWorld(setup: Setup, day = 1, carried: Record<string, Demand> = {}, rule?: Options): World {
   if (findStops(setup).length) throw new Error('The day is not ready yet.')
   const hours: [number, number] = [Math.min(...setup.vans.map(van => van.out!)), Math.max(...setup.vans.map(van => van.back!))]
-  const around = [...setup.sites].sort((a, b) => bearing(setup.depot, a.point) - bearing(setup.depot, b.point))
+  // Ties go by name, so the same list gives the same day whatever order its rows are in.
+  const named = [...setup.sites].sort((a, b) => nameKey(a.name) < nameKey(b.name) ? -1 : 1)
+  const around = [...named].sort((a, b) => bearing(setup.depot, a.point) - bearing(setup.depot, b.point))
   const sites = setup.sites.map((site): Site => {
     const lowIncome = Math.round(site.meals! * site.lowIncome! / 100)
     return {
       id: site.id, name: site.name.trim(), neighbourhoodId: site.neighbourhoodId, point: site.point, open: [site.opens!, site.closes!],
       requests: { lowIncome, other: site.meals! - lowIncome }, carriedOver: carried[site.id] ?? zero(),
       morningVan: `van-${Math.floor(around.indexOf(site) * setup.vans.length / setup.sites.length) + 1}`, morningOrder: 0,
-      lowIncomePercent: site.lowIncome!,
+      rank: named.indexOf(site), lowIncomePercent: site.lowIncome!,
     }
   })
-  orderMorning(sites, setup.vans.length, setup.depot)
+  orderMorning([...sites].sort(bySite), setup.vans.length, setup.depot)
   return worldSchema.parse({
     seed: 0, day, now: hours[0], depot: { id: 'depot', name: 'Depot', point: setup.depot }, sites,
     vans: setup.vans.map((van, index) => ({ id: `van-${index + 1}`, capacity: van.capacity, shift: [van.out, van.back], costPerKm: van.perKm, costPerHour: van.perHour })),

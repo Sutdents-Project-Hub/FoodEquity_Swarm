@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import neighbourhoodData from '../data/neighbourhoods.json' with { type: 'json' }
 import { neighbourhoodSchema, worldSchema, zero } from './model'
-import type { Demand, Effect, Point, Site, Snapshot, Van, World } from './model'
+import type { Batch, Demand, Effect, Point, Site, Snapshot, Van, World } from './model'
 import { paceOf } from './hours'
 import { lowIncomeFactor, parameters as p } from './parameters'
 
@@ -108,4 +108,22 @@ export function closureDelay(effects: Effect[], siteId: string, depart: number) 
     }
   }
   return arrival - depart
+}
+
+export type Lot = Batch & { key: string }
+
+/** The food still at the depot or on its way back to it, soonest use-by first. */
+export function inventory({ world, receipts, holds }: Snapshot): Lot[] {
+  const remainingBatches = Object.fromEntries(world.stock.map(batch => [batch.id, batch.meals]))
+  for (const receipt of receipts) for (const portion of receipt.portions) remainingBatches[portion.batchId] -= portion.meals
+  return world.stock.flatMap(batch => {
+    const held = holds.filter(hold => hold.batchId === batch.id && hold.until > world.now)
+    const unheld = remainingBatches[batch.id] - held.reduce((sum, hold) => sum + hold.meals, 0)
+    return [
+      { ...batch, key: batch.id, meals: unheld },
+      ...held.map((hold, index) => ({ ...batch, key: `${batch.id}/${index}`, readyAt: hold.until, meals: hold.meals })),
+    ]
+  }).filter(lot => lot.useBy >= Math.max(lot.readyAt, world.now) && lot.meals > 0)
+    // On a food bank's own day the order of the rows in the form makes no difference.
+    .sort((a, b) => a.useBy - b.useBy || (world.own ? a.readyAt - b.readyAt || a.meals - b.meals : a.key.localeCompare(b.key, 'en')))
 }
