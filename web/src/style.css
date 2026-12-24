@@ -251,6 +251,7 @@ details > p { margin: 5px 0 9px; color: var(--muted); }
 .drive-art .illustration { width: min(100%, 235px); }
 figure.drive-art { margin: 12px 0; padding: 14px 16px 10px; gap: 8px; }
 .drive-art figcaption { font-size: .9rem; font-weight: 700; color: #3d565e; }
+.drive-art figcaption strong { display: block; margin-top: 2px; text-align: center; font-size: 1.15rem; color: #1f3640; }
 .boxes { max-width: 100%; height: auto; }
 .drive-card .map-kicker { margin: 0 0 4px; }
 .drive-card h2 { font-size: clamp(1.45rem, 3vw, 2.25rem); margin: 6px 0 10px; }

@@ -22,7 +22,7 @@ export type Forecast = {
   /** `before` is the plan in force when the latest setback was reported. `unchanged` carries it on regardless. */
   current?: Plan; before?: Plan; unchanged?: Plan
   /** Meals each van can still hand over at its next stop. */
-  handovers: Record<string, { meals: number; blocked?: Handover['blocked'] }>
+  handovers: Record<string, { meals: number; portions: Handover['portions']; blocked?: Handover['blocked'] }>
 }
 
 /** A day with the moments just before and just after its latest setback. */
@@ -96,7 +96,7 @@ export function forecastDay({ day, previous, struck }: Timeline): Forecast {
     const stop = nextStop(day, van.id)
     if (!stop) return []
     const { portions, blocked } = handover(day.snapshot, van.id, stop)
-    return [[van.id, { meals: portions.reduce((sum, portion) => sum + portion.meals, 0), blocked }]]
+    return [[van.id, { meals: portions.reduce((sum, portion) => sum + portion.meals, 0), portions, blocked }]]
   }))
   const status = { stage, blocked: obstacle(day), handovers }
   if (stage === 'closed') return { ...status, current: outcome(day) }

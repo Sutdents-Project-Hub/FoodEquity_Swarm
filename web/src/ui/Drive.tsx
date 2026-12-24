@@ -7,7 +7,7 @@ import { siteName } from './format'
 import { Boxes, Illustration, mealsPerBox, Plate } from './Illustrations'
 import Map from './Map'
 import { isHeld, nextStop, plateData } from './plans'
-import RouteSheet from './RouteSheet'
+import RouteSheet, { batches, batchList } from './RouteSheet'
 
 export default function Drive({ state, forecast, vanId, w, busy, chooseVan, goReview, goToday, replanRest, deliver }: {
   state: DayState; forecast: Forecast; vanId: string; w: Words; busy: boolean; chooseVan: (id: string) => void;
@@ -26,10 +26,13 @@ export default function Drive({ state, forecast, vanId, w, busy, chooseVan, goRe
   const lastSite = world.sites.find(item => item.id === last?.siteId)
   const lastCount = last?.portions.reduce((sum, portion) => sum + portion.meals, 0)
   const planned = stop?.portions.reduce((sum, portion) => sum + portion.meals, 0) ?? 0
-  const { meals: usable = 0, blocked } = forecast.handovers[vanId] ?? {}
+  const { meals: usable = 0, portions, blocked } = forecast.handovers[vanId] ?? {}
   const closed = forecast.stage === 'closed'
   const held = isHeld(forecast.handovers[vanId])
   const reserved = held || closed ? planned : usable
+  // With one batch on board there is nothing to mix up.
+  const mixed = batches(itinerary?.trips.find(trip => trip.stops.some(item => item === stop))?.stops ?? []).length > 1
+  const unload = stop && mixed ? batches([{ portions: held || closed ? stop.portions : portions ?? [] }]) : []
   const perBox = reserved > 60 * mealsPerBox ? mealsPerBox * 10 : mealsPerBox
   const [edit, setEdit] = useState<{ key: string; value: string }>()
   const options = world.vans.filter(item => nextStop(state, item.id) && !isHeld(forecast.handovers[item.id]))
@@ -60,7 +63,8 @@ export default function Drive({ state, forecast, vanId, w, busy, chooseVan, goRe
           <p className="map-kicker"><MapPin size={17} />{t('Next drop-off', '下一站')}</p>
           <h2 id="drive-title">{siteName(site)}</h2>
           <div className="arrival"><span>{t('Arrival', '抵達時間')}</span><strong>{time(stop.arrive)}</strong></div>
-          <figure className="drive-art"><Boxes meals={reserved} per={perBox} /><figcaption>{t(`Unload ${n(reserved)} meals, ${n(perBox)} to a box`, `卸下 ${n(reserved)} 份，每箱 ${n(perBox)} 份`)}</figcaption></figure>
+          <figure className="drive-art"><Boxes meals={reserved} per={perBox} /><figcaption>{t(`Unload ${n(reserved)} meals, ${n(perBox)} to a box`, `卸下 ${n(reserved)} 份，每箱 ${n(perBox)} 份`)}
+            {unload.length > 0 && <strong>{batchList(unload, w)}</strong>}</figcaption></figure>
           <form onSubmit={event => {
             event.preventDefault()
             deliver(vanId, stop, Number(value))

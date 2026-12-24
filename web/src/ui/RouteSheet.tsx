@@ -12,11 +12,13 @@ const meals = (stops: Trip['stops']) => sum(stops.flatMap(stop => stop.portions.
 const amount = (stops: Trip['stops'], { t, n }: Words) => t(`${n(meals(stops))} ${meals(stops) === 1 ? 'meal' : 'meals'}`, `${n(meals(stops))} 份`)
 
 /** Meals per batch, in the order they are loaded. */
-function batches(stops: Trip['stops']) {
+export function batches(stops: Pick<Trip['stops'][number], 'portions'>[]) {
   const counts = new Map<string, number>()
   for (const { batchId, meals } of stops.flatMap(stop => stop.portions)) counts.set(batchId, (counts.get(batchId) ?? 0) + meals)
   return [...counts]
 }
+
+export const batchList = (list: [string, number][], { t, n, batch }: Words) => list.map(([id, count]) => `${batch(id)} × ${n(count)}`).join(t(', ', '、'))
 
 function route(plan: Plan, vanId: string) {
   return plan.trips.filter(trip => trip.vanId === vanId).sort((a, b) => a.loadAt - b.loadAt)
@@ -24,16 +26,17 @@ function route(plan: Plan, vanId: string) {
 
 /** The route as plain text, ready to paste into any messaging app. */
 export function routeMessage(world: World, plan: Plan, vanId: string, w: Words) {
-  const { t, n, time, van, batch } = w
+  const { t, n, time, van } = w
   const comma = t(', ', '，')
+  const load = (stops: Trip['stops']) => t(': ', '：') + batchList(batches(stops), w)
   let order = 0
   return [
     `${van(vanId)}${comma}${t(`day ${n(world.day)}`, `第 ${n(world.day)} 天`)}${world.own ? '' : t(' (practice, not a real route)', '（示範，不是真實路線）')}`,
     ...route(plan, vanId).flatMap(trip => [
-      `${time(trip.loadAt)} ${t('Load', '裝車')} ${amount(trip.stops, w)}${t(': ', '：')}${batches(trip.stops).map(([id, count]) => `${batch(id)} × ${n(count)}`).join(t(', ', '、'))}`,
+      `${time(trip.loadAt)} ${t('Load', '裝車')} ${amount(trip.stops, w)}${load(trip.stops)}`,
       ...trip.stops.map(stop => {
         const site = world.sites.find(item => item.id === stop.siteId)!
-        return `${n(++order)}. ${time(stop.arrive)} ${siteName(site)}${comma}${amount([stop], w)}${t(` (open ${time(site.open[0])} to ${time(site.open[1])})`, `（開放 ${time(site.open[0])}–${time(site.open[1])}）`)}`
+        return `${n(++order)}. ${time(stop.arrive)} ${siteName(site)}${comma}${amount([stop], w)}${batches(trip.stops).length > 1 ? load([stop]) : ''}${t(` (open ${time(site.open[0])} to ${time(site.open[1])})`, `（開放 ${time(site.open[0])}–${time(site.open[1])}）`)}`
       }),
       `${time(trip.returnAt)} ${t('Back at the depot', '回到出發地')}`,
     ]),
