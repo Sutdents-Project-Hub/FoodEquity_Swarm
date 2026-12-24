@@ -28,6 +28,7 @@ export default function Compare({ state, closed, entries, options, busy, w, choo
   const tags = Object.fromEntries(featured.map(({ site }, index) => [site.id, letters[index]]))
   const waits = feasible.map(entry => plannedWait(entry.plan))
   const shares = feasible.map(entry => entry.plan!.metrics.lowIncomeCoverage)
+  const [least, best] = [Math.min(...shares), Math.max(...shares)].map(share => pct(share))
   // A badge only means something when one rule is alone in front.
   const alone = (values: number[], best: number) => {
     const leaders = feasible.filter((_, index) => values[index] === best)
@@ -44,7 +45,12 @@ export default function Compare({ state, closed, entries, options, busy, w, choo
   } else if (fewest) {
     summary = t(`Today, “${rule(fewest)}” leaves the fewest people waiting.`, `今天「${rule(fewest)}」讓最少人等餐。`)
   } else if (feasible.length > 1 && !featured.length) {
-    summary = t('Today, all three rules leave the same people waiting.', '今天三種規則下，等餐的人都一樣。')
+    // Equal counts do not make it the same people. The low-income share shows when they are not.
+    summary = least === best ? t('Today, every site has the same number of people waiting under all three rules.', '今天三種規則下，各站等餐的人數都一樣。')
+      : reach ? t(`Today, every site has the same number waiting under all three rules, but not the same people. “${rule(reach)}” meets the most low-income need: ${best}, against ${least} at the lowest.`,
+        `今天三種規則下，各站等餐的人數都一樣，但等的人不同。「${rule(reach)}」滿足最多低收入需求，有 ${best}，最低的規則是 ${least}。`)
+      : t(`Today, every site has the same number waiting under all three rules, but not the same people. Low-income need met goes from ${least} to ${best}.`,
+        `今天三種規則下，各站等餐的人數都一樣，但等的人不同。低收入需求滿足率從 ${least} 到 ${best}。`)
   } else if (entries && !feasible.length) {
     summary = t('No van can reach a site today, so there is nothing to compare.', '今天沒有車能送到任何一站，沒有方案可以比較。')
   }
@@ -68,7 +74,7 @@ export default function Compare({ state, closed, entries, options, busy, w, choo
       {feasible.length > 0 && <><ul className="compare-glance" aria-label={t('All three rules at a glance', '三種規則一覽')}>{feasible.map(({ policy, plan }) => <li key={policy}>
         <strong>{rule(policy)}</strong><span className="wait-bar" aria-hidden="true"><i style={{ width: `${plannedWait(plan) / most * 100}%` }} /></span>
         <span className="glance-count"><b>{n(plannedWait(plan))}</b> {t('waiting', '人等餐')}</span>
-        <small>{t(`${pct(plan!.metrics.lowIncomeCoverage)} of low-income need met`, `低收入需求滿足 ${pct(plan!.metrics.lowIncomeCoverage)}`)}</small>
+        <small>{low ? t(`${pct(plan!.metrics.lowIncomeCoverage)} of low-income need met`, `低收入需求滿足 ${pct(plan!.metrics.lowIncomeCoverage)}`) : t('No low-income requests', '沒有低收入需求')}</small>
       </li>)}</ul>
       <div className="compare-grid">{models.map(({ policy, plan, plates }) => <article className="panel compare-card" key={policy}>
         <header><h2>{rule(policy)}</h2><p className="rule-note">{w.ruleNote(policy, options.welfareWeight)}</p>
@@ -86,7 +92,7 @@ export default function Compare({ state, closed, entries, options, busy, w, choo
               return <li key={site.id}><b className="site-tag">{tags[site.id]}</b><Plate size={34} fill={requested ? 1 - waiting / requested : 1} />
                 <span>{siteName(site)}<small>{t(`${n(waiting)} of ${n(requested)} waiting`, `${n(requested)} 人中 ${n(waiting)} 人等餐`)}</small></span></li>
             })}</ul>}
-            <p className="stat-line"><span>{t('Low-income need met', '低收入需求滿足率')}{reach === policy && <span className="badge">{t('Highest', '最高')}</span>}</span> <strong>{pct(plan.metrics.lowIncomeCoverage)}</strong></p>
+            <p className="stat-line"><span>{t('Low-income need met', '低收入需求滿足率')}{reach === policy && <span className="badge">{t('Highest', '最高')}</span>}</span> <strong>{low ? pct(plan.metrics.lowIncomeCoverage) : '—'}</strong></p>
             <button type="button" className="primary" disabled={busy} onClick={() => choose(policy)}
               aria-label={t(`Use this rule: ${rule(policy)}`, `使用這項規則：${rule(policy)}`)}>{t('Use this rule', '使用這項規則')} <ArrowRight size={18} /></button>
           </> : <p>{t('Try a different route method below.', '可在下方換一種路線規劃方式。')}</p>}
