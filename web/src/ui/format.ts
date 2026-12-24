@@ -30,8 +30,9 @@ export function words(language: Language) {
     fixed: t('Fixed morning routes', '固定早班路線'), central: t('Central planning', '集中規劃'), swarm: t('Van teamwork', '車隊協作'),
   })[method]
   const van = (id: string) => t(`Van ${n(Number(id.split('-').at(-1)))}`, `${n(Number(id.split('-').at(-1)))} 號車`)
+  const batch = (id: string) => id.startsWith('donation') ? t('Extra meals', '臨時捐贈') : t(`Batch ${n(Number(id.split('-').at(-1)))}`, `第 ${n(Number(id.split('-').at(-1)))} 批`)
   const waiting = (count: number) => t(`${n(count)} ${count === 1 ? 'person' : 'people'} still waiting`, `還有 ${n(count)} 人等餐`)
-  return { t, n, cash, pct, time, locale, rule, ruleNote, routing, van, waiting }
+  return { t, n, cash, pct, time, locale, rule, ruleNote, routing, van, batch, waiting }
 }
 
 export function siteName(site: Site | undefined) {
@@ -90,6 +91,11 @@ export const lowIncomeNote = ({ t, n, pct }: Words, share?: number) => t(
   `低收入需求是模擬值：各社區普查比例（2020 年所得）乘以 ${n(lowIncomeFactor, 2)}，因為假設來食物銀行的人低收入比例高於當地居民。`) +
   (share === undefined ? t(' ', '') : t(` That makes ${pct(share)} of today’s requests. `, `今天占需求的 ${pct(share)}。`)) +
   t('Nobody’s income is recorded.', '不記錄任何人的收入。')
+
+/** The same note for a day whose shares a person typed in. */
+export const ownIncomeNote = ({ t, pct }: Words, share: number) => t(
+  `Low-income need follows the share set for each site, ${pct(share)} of today’s requests. Nobody’s income is recorded.`,
+  `低收入需求依你為各站設定的比例計算，今天占需求的 ${pct(share)}。不記錄任何人的收入。`)
 
 /** Why the last review left nothing to approve, with what a person can do about it. */
 export const noPlanReason = (blocked: Forecast['blocked'], { dailyBudget }: Options, { t, cash }: Words) =>

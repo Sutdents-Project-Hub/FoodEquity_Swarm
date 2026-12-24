@@ -1,6 +1,6 @@
 import { useId } from 'react'
 
-export const vanColors = ['#285071', '#9b3827', '#544078', '#306752', '#5e431f']
+export const vanColors = ['#285071', '#9b3827', '#544078', '#306752', '#5e431f', '#a02f6b', '#0d6a80', '#5c6212']
 
 /** `worse` puts a dashed ring around a site that loses meals, `better` a diamond on one that gains them. */
 export function PlateFace({ fill, mark }: { fill: number; mark?: 'worse' | 'better' | 'selected' }) {
@@ -80,14 +80,14 @@ export function Illustration({ kind, van = kind === 'delay' ? 3 : 2 }: { van?: n
 export const mealsPerBox = 10
 
 /** One box for every ten meals in this drop. The last box shows how many it really holds. */
-export function Boxes({ meals }: { meals: number }) {
-  const count = Math.max(1, Math.ceil(meals / mealsPerBox))
+export function Boxes({ meals, per = mealsPerBox }: { meals: number; per?: number }) {
+  const count = Math.max(1, Math.ceil(meals / per))
   const perRow = Math.min(count, count > 24 ? 10 : 8)
   const rows = Math.ceil(count / perRow)
   return <svg className="boxes" aria-hidden="true" viewBox={`-2 -2 ${perRow * 26 + 2} ${rows * 21 + 6}`} width={perRow * 26 + 2}>
     <path d={`M-2 ${rows * 21 + 1}H${perRow * 26}`} stroke="#a3b6aa" strokeWidth="1.5" />
     {Array.from({ length: count }, (_, index) => {
-      const share = Math.min(1, Math.max(0, meals / mealsPerBox - index))
+      const share = Math.min(1, Math.max(0, meals / per - index))
       return <g key={index} transform={`translate(${index % perRow * 26} ${(rows - 1 - Math.floor(index / perRow)) * 21})`}>
         <rect width="23" height="19" rx="2" fill="#fff8ea" />
         <rect y={19 * (1 - share)} width="23" height={19 * share} rx="2" fill="#f2b85f" />
@@ -98,11 +98,11 @@ export function Boxes({ meals }: { meals: number }) {
   </svg>
 }
 
-export const peoplePerFigure = 50
+/** How many people one figure stands for, so that even the longest row stays short. */
+export const figureSize = (most: number) => [1, 5, 10, 50, 100, 500, 1000].find(size => most / size <= 25) ?? 5000
 
-/** One figure for every 50 people still waiting. */
-export function Crowd({ people }: { people: number }) {
-  const count = people ? Math.max(1, Math.round(people / peoplePerFigure)) : 0
+export function Crowd({ people, per }: { people: number; per: number }) {
+  const count = people ? Math.max(1, Math.round(people / per)) : 0
   return <svg className="crowd" aria-hidden="true" viewBox={`0 0 ${Math.max(1, count) * 13} 24`} height="24">
     {Array.from({ length: count }, (_, index) => <g key={index} transform={`translate(${index * 13 + 6.5} 1)`} fill="#f2b85f" stroke="#1f3640" strokeWidth="1">
       <circle cy="4" r="3.2" /><path d="M-4.6 10.5q4.6-3 9.2 0l1 6H3l-.7 5.5h-4.6L-3 16.5h-2.6Z" />

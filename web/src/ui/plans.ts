@@ -1,6 +1,5 @@
 import type { DayState, Plan } from '../engine'
 import { outstanding, total } from '../engine/demand'
-import { parameters } from '../engine/parameters'
 import type { Forecast } from '../engine/worker'
 import type { PlateData } from './Map'
 
@@ -30,7 +29,7 @@ export function waitingDuring(plates: PlateData[], start: PlateData[], plan: Pla
 export const lastReturn = (plan: Plan | undefined, now: number) =>
   Math.max(now, ...plan?.trips.map(trip => trip.returnAt) ?? [])
 
-export const dayEnd = parameters.end
+export { dayEnd } from '../engine/hours'
 
 export function nextStop(state: DayState, vanId: string) {
   return state.approved?.plan.trips.filter(trip => trip.vanId === vanId).flatMap(trip => trip.stops).find(stop =>

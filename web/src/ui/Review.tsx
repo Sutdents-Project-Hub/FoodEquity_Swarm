@@ -274,7 +274,7 @@ function ReviewStory({ state, forecast, w, busy, reduced, settings, replan, appr
               <span className="choice-detail"><Wallet size={16} aria-hidden="true" />{t(`Costs ${cash(plan.metrics.cost)}`, `費用 ${cash(plan.metrics.cost)}`)}</span>
             </button>)}
         </div>}
-        {shown.dailyBudget !== undefined && !refused && <p className="review-budget-note">{t(`Spending limit ${cash(shown.dailyBudget)}.`, `支出上限 ${cash(shown.dailyBudget)}。`)}{shown.dailyBudget === demoBudget &&
+        {shown.dailyBudget !== undefined && !refused && <p className="review-budget-note">{t(`Spending limit ${cash(shown.dailyBudget)}.`, `支出上限 ${cash(shown.dailyBudget)}。`)}{!state.snapshot.world.own && shown.dailyBudget === demoBudget &&
           t(' Set low for this demo, so you can watch Review return a plan. It is not a real food bank’s budget.', '這是刻意設低的示範值，用來展示審查退回，不是食物銀行的真實預算。')}</p>}
         {ready && !choosing && !finished && <button type="button" className="primary" onClick={() => approve(proposal.taskId)}>{t('Approve dispatch', '核准送餐')} <Check size={19} /></button>}
         {done && approved && !budgetEdited && !held.length && <button type="button" className="primary" onClick={goDrive}>{t('Open driver view', '開啟司機畫面')} <ArrowRight size={19} /></button>}
@@ -300,6 +300,8 @@ export default function Review(props: ReviewProps) {
   const events = state.events.filter(event => event.taskId === task && !['dispatch-approved', 'dispatch-suspended', 'receipt-recorded'].includes(event.type))
   if (report && events.length) events.unshift(report)
   const budget = settings.dailyBudget
+  const cost = state.reviewTrace?.plans[0]?.metrics.cost ?? forecast.current?.metrics.cost ?? 0
+  const most = Math.max(1500, Math.ceil(cost / 1000) * 1500, budget ?? 0)
   return <>
     <header className="page-heading"><div><h1 id="page-title" tabIndex={-1}>{t('Review dispatch', '審查送餐方案')}</h1>
       <p>{t('Watch the plan get checked, then decide.', '看方案怎麼被審查，再決定要不要出車。')}</p></div></header>
@@ -307,7 +309,7 @@ export default function Review(props: ReviewProps) {
     {forecast.stage !== 'closed' && <details className="panel configuration"><summary><Wallet size={18} />{t('Daily spending limit', '每日支出上限')} · {budget === undefined ? t('No limit', '無上限') : cash(budget)}</summary>
       <div className="settings-body">
         <label>{t('Budget in Canadian dollars', '預算（加幣）')}
-          <input type="range" min="0" max={Math.max(1500, budget ?? 0)} step=".01" value={budget ?? 1500}
+          <input type="range" min="0" max={most} step=".01" value={budget ?? most}
             onChange={event => setSettings({ ...settings, dailyBudget: Math.round(event.currentTarget.valueAsNumber * 100) / 100 })} />
         </label>
         <output>{budget === undefined ? t('No limit', '無上限') : cash(budget)}</output>

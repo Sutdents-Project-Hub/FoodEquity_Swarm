@@ -1,6 +1,6 @@
 import { memo, useId, useMemo, useSyncExternalStore } from 'react'
-import rawMap from '../data/neighbourhoods.geojson?raw'
 import neighbourhoods from '../data/neighbourhoods.json' with { type: 'json' }
+import { shapes as areas } from '../data/shapes'
 import type { Plan, Point, Site, World } from '../engine'
 import { PlateFace, VanFace, vanColors } from './Illustrations'
 import type { Words } from './format'
@@ -10,15 +10,14 @@ import { waitingDuring } from './plans'
 
 export type PlateData = { site: Site; requested: number; waiting: number; lowWaiting?: number; change?: number }
 
-const width = 720
-const height = 450
-const project = ([lon, lat]: Point): Point => [28 + (lon + 79.64) * 1260, 22 + (43.855 - lat) * 1390]
-const features = (JSON.parse(rawMap) as { features: { id: number; geometry:
-  { type: 'Polygon'; coordinates: Point[][] } | { type: 'MultiPolygon'; coordinates: Point[][][] } }[] }).features
-const shapes = features.map(({ id, geometry }) => ({
+export const width = 720
+export const height = 450
+export const project = ([lon, lat]: Point): Point => [28 + (lon + 79.64) * 1260, 22 + (43.855 - lat) * 1390]
+export const unproject = ([x, y]: Point): Point => [(x - 28) / 1260 - 79.64, 43.855 - (y - 22) / 1390]
+export const shapes = areas.map(({ id, polygons }) => ({
   id,
   share: neighbourhoods.find(area => area.id === id)?.lowIncomeShare ?? 0,
-  path: (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates).flatMap(polygon =>
+  path: polygons.flatMap(polygon =>
     polygon.map(ring => ring.map((point, index) => `${index ? 'L' : 'M'}${project(point).map(value => value.toFixed(1)).join(' ')}`).join('') + 'Z')
   ).join(''),
 }))
@@ -27,9 +26,9 @@ const routes = (plan?: Plan) => plan?.trips.map(trip => ({
   path: trip.legs.map(leg => `M${project(leg.from).join(' ')}L${project(leg.to).join(' ')}`).join(''),
 })) ?? []
 const hue = (id: string) => vanColors[Number(id.split('-').at(-1)) - 1] ?? vanColors[0]
-const yard = { x: 603, y: 399 }
+const yardY = 399
 
-function separate(anchors: Point[], distance: number) {
+export function separate(anchors: Point[], distance: number) {
   const points = anchors.map(([x, y]): Point => [x, y])
   for (let step = 0; step < 75; step++) {
     points.forEach((point, index) => {
@@ -38,7 +37,8 @@ function separate(anchors: Point[], distance: number) {
       for (let next = index + 1; next < points.length; next++) {
         const other = points[next]
         const dx = other[0] - point[0] || .1
-        const dy = other[1] - point[1]
+        // Sites at the same spot spread in every direction, not along one line.
+        const dy = other[1] - point[1] || Math.sin(index * 7 + next) / 5
         const gap = Math.hypot(dx, dy)
         if (gap >= distance) continue
         const shift = (distance - gap) / gap * .51
@@ -61,12 +61,12 @@ function position(legs: Plan['trips'][number]['legs'], minute: number, depot: Po
   return [active.from[0] + (active.to[0] - active.from[0]) * progress, active.from[1] + (active.to[1] - active.from[1]) * progress]
 }
 
-const DepotIcon = () => <>
+export const DepotIcon = () => <>
   <rect x="-10" y="-10" width="20" height="20" rx="5" fill="#1f3640" stroke="#fff8ea" strokeWidth="1.5" />
   <path d="m-5-1 5-4 5 4v6h-10zM-1 5V1h2v4" fill="none" stroke="#fff8ea" strokeWidth="1" />
 </>
 
-const Land = memo(function Land({ income }: { income: boolean }) {
+export const Land = memo(function Land({ income }: { income: boolean }) {
   const clip = useId()
   return <>
     <defs><clipPath id={clip}>{shapes.map(shape => <path key={shape.id} d={shape.path} fillRule="evenodd" />)}</clipPath></defs>
@@ -111,6 +111,7 @@ export default function Map({ plates, world, plan, old, broken = [], selected, o
   const [depotX, depotY] = project(world.depot.point)
   const showVans = !compact && !vanId
   const yardWidth = world.vans.length * 41 + 34
+  const yard = { x: Math.min(603, width - 8 - yardWidth / 2), y: yardY }
   const vans = world.vans.map((van, index) => {
     const itinerary = legs[van.id]
     const inactive = broken.includes(van.id)
@@ -170,7 +171,7 @@ export default function Map({ plates, world, plan, old, broken = [], selected, o
           <VanFace color={hue(id)} number={index + 1} broken={inactive} />
         </g>)}
     </>}
-  </svg><span className="map-note">{t('Simulated sites', '站點為模擬')}</span></div>
+  </svg><span className="map-note">{world.own ? t('Drive times are estimates', '行車時間為估算') : t('Simulated sites', '站點為模擬')}</span></div>
 }
 
 export function RouteThumbnail({ plan, world }: { plan?: Plan; world: World }) {

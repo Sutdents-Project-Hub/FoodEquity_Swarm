@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { ArrowRight, SlidersHorizontal } from 'lucide-react'
 import type { DayState, Options } from '../engine'
 import type { WorkerResponse } from '../engine/worker'
-import { lowIncomeNote, plannedWait, siteName } from './format'
+import { lowIncomeNote, ownIncomeNote, plannedWait, siteName } from './format'
 import type { Words } from './format'
-import { Crowd, peoplePerFigure, Plate } from './Illustrations'
+import { Crowd, figureSize, Plate } from './Illustrations'
 import Map from './Map'
 import { plateData } from './plans'
 
@@ -17,7 +17,7 @@ export default function Compare({ state, closed, entries, options, busy, w, choo
 }) {
   const [weightDraft, setWeightDraft] = useState<string>()
   const { t, n, rule, routing, pct } = w
-  const { sites } = state.snapshot.world
+  const { sites, own } = state.snapshot.world
   const models = entries?.map(entry => ({ ...entry, plates: plateData(state, entry.plan) })) ?? []
   const feasible = models.filter(entry => entry.plan)
   const featured = sites.flatMap((site, index) => {
@@ -49,6 +49,7 @@ export default function Compare({ state, closed, entries, options, busy, w, choo
     summary = t('No van can reach a site today, so there is nothing to compare.', '今天沒有車能送到任何一站，沒有方案可以比較。')
   }
   const most = Math.max(1, ...waits)
+  const per = figureSize(most)
   return <>
     <header className="page-heading"><div><h1 id="page-title" tabIndex={-1}>{t('Who gets a meal?', '誰能先吃到飯？')}</h1></div></header>
     {closed ? <section className="panel empty"><Plate fill={.45} size={80} />
@@ -62,7 +63,7 @@ export default function Compare({ state, closed, entries, options, busy, w, choo
     {entries && !closed && <>
       <div className="compare-takeaway"><p>{summary}</p>
         {feasible.length ? <p className="day-caution">{t('One day can also hinge on how the routes were searched.', '單獨一天的差距，也可能是路線搜尋造成的。')}{' '}
-          <button type="button" className="text-button" onClick={showResults}>{t('See the 200-day averages', '看 200 天平均')} <ArrowRight size={16} /></button></p>
+          <button type="button" className="text-button" onClick={showResults}>{own ? t('See our 200 simulated days', '看我們模擬 200 天的結果') : t('See the 200-day averages', '看 200 天平均')} <ArrowRight size={16} /></button></p>
           : <button type="button" className="subtle" onClick={goToday}>{t('Back to Today', '回到今天')} <ArrowRight size={18} /></button>}</div>
       {feasible.length > 0 && <><ul className="compare-glance" aria-label={t('All three rules at a glance', '三種規則一覽')}>{feasible.map(({ policy, plan }) => <li key={policy}>
         <strong>{rule(policy)}</strong><span className="wait-bar" aria-hidden="true"><i style={{ width: `${plannedWait(plan) / most * 100}%` }} /></span>
@@ -74,7 +75,7 @@ export default function Compare({ state, closed, entries, options, busy, w, choo
           {plan ? <>
             <p className="compare-count"><strong>{n(plannedWait(plan))}</strong> {t('people waiting', '人等餐')}
               {fewest === policy && <span className="badge">{t('Fewest waiting', '等餐最少')}</span>}</p>
-            <Crowd people={plannedWait(plan)} />
+            <Crowd people={plannedWait(plan)} per={per} />
           </> : <p>{t('No feasible plan', '沒有可行的送餐方案')}</p>}
         </header>
         <Map w={w} world={state.snapshot.world} compact plan={plan} tags={tags} plates={plates} />
@@ -92,7 +93,7 @@ export default function Compare({ state, closed, entries, options, busy, w, choo
         </div>
       </article>)}</div>
       <p className="data-note">{featured.length > 0 && <>{t('A, B and C are the sites where the three plans differ most. ', 'A、B、C 是三種方案差距最大的站點。')}</>}
-        {t(`Each figure is ${n(peoplePerFigure)} people. `, `每個人形代表 ${n(peoplePerFigure)} 人。`)}{lowIncomeNote(w, requested ? low / requested : 0)}</p></>}</>}
+        {t(`Each figure is ${n(per)} ${per === 1 ? 'person' : 'people'}. `, `每個人形代表 ${n(per)} 人。`)}{(own ? ownIncomeNote : lowIncomeNote)(w, requested ? low / requested : 0)}</p></>}</>}
     {!closed && <details className="panel configuration"><summary><SlidersHorizontal size={18} />{t('Comparison settings', '比較設定')}</summary>
       <div className="settings-body"><label>{t('How to plan routes', '路線規劃方式')}
         <select disabled={busy} value={options.routing} onChange={event => update({ ...options, routing: event.currentTarget.value as Options['routing'] })}>

@@ -236,7 +236,7 @@ function Report({ evidence: { summary, cases }, w }: { evidence: Evidence; w: Wo
   </>
 }
 
-export default function Results({ w }: { w: Words }) {
+export default function Results({ w, own }: { w: Words; own: boolean }) {
   const { t, n } = w
   const [evidence, setEvidence] = useState<Evidence>()
   const [error, setError] = useState(false)
@@ -250,7 +250,7 @@ export default function Results({ w }: { w: Words }) {
   return <>
     <header className="page-heading"><div><h1 id="page-title" tabIndex={-1}>{t('Does it hold up?', '換成很多天，還成立嗎？')}</h1>
       <p>{evidence ? t(`${n(evidence.summary.days)} simulated days, each with one or two setbacks.`, `模擬 ${n(evidence.summary.days)} 天，每天都有一到兩個突發狀況。`)
-        : t('Averages over many simulated days.', '多天模擬的平均結果。')}</p></div></header>
+        : t('Averages over many simulated days.', '多天模擬的平均結果。')}{own && t(' This is our own test. It does not use your data.', '這是我們自己的測試，沒有用到你的資料。')}</p></div></header>
     {evidence ? <Report evidence={evidence} w={w} /> : <section className="panel empty">
       <Plate fill={.6} size={80} />
       {error ? <><p role="alert">{t('Recorded results could not load.', '無法載入模擬紀錄。')}</p>

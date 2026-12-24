@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, MessageSquareText, Send } from 'lucide-react'
-import { intakeResultSchema, parseIntake } from '../engine/intake'
+import { intakeResultSchema } from '../engine/intake'
+import { readReport } from '../engine/own-report'
 import type { IntakeContext, Reading } from '../engine/intake'
 import type { Disruption, World } from '../engine'
 import { disruptionName, siteName } from './format'
 import type { Words } from './format'
 import { Illustration } from './Illustrations'
+import { readStored, store } from './own'
 
 const english = 'reefer on the second truck just died, guy says maybe forty minutes'
 const chinese = '冷藏車掛了，第二台，修好大概要四十分'
+const readerKey = 'foodequity-own-reader'
 
 function modelName(model: string) {
   return model === 'gpt-6-luna' ? 'GPT-6 Luna' : model
@@ -17,7 +20,10 @@ function modelName(model: string) {
 export default function Intake({ w, world, busy, apply }: { w: Words; world: World; busy: boolean; apply: (change: Disruption) => void }) {
   const { t, n } = w
   const [message, setMessage] = useState('')
-  const [capability, setCapability] = useState<string>()
+  const [model, setModel] = useState<string>()
+  // A food bank's own site names stay in the browser until someone here says otherwise.
+  const [shared, setShared] = useState(() => !world.own || readStored(readerKey) === 'openai')
+  const capability = shared ? model : undefined
   const [read, setRead] = useState<{ result: Reading; model?: string; approximate: boolean }>()
   const [reading, setReading] = useState(false)
   const outstanding = useRef<AbortController | null>(null)
@@ -27,7 +33,7 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
     void fetch('/api/intake', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]) })
       .then(response => response.ok ? response.json() : null)
       .then(value => {
-        if (!controller.signal.aborted && value?.enabled === true && typeof value.model === 'string') setCapability(value.model)
+        if (!controller.signal.aborted && value?.enabled === true && typeof value.model === 'string') setModel(value.model)
       }).catch(() => {})
     return () => { controller.abort(); outstanding.current?.abort() }
   }, [])
@@ -52,7 +58,7 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
       sites: world.sites.map(({ id, name }) => ({ id, name })),
     }
     if (!capability) {
-      setRead({ result: parseIntake(message, context), approximate: false })
+      setRead({ result: readReport(message, context), approximate: false })
       return
     }
     const request = new AbortController()
@@ -71,7 +77,7 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
       if (!validated.success || typeof body?.model !== 'string') throw new Error('Invalid reply')
       if (outstanding.current === request) setRead({ result: validated.data, model: body.model, approximate: body.approximate === true })
     } catch {
-      if (outstanding.current === request && !request.signal.aborted) setRead({ result: parseIntake(message, context), approximate: false })
+      if (outstanding.current === request && !request.signal.aborted) setRead({ result: readReport(message, context), approximate: false })
     } finally {
       if (outstanding.current === request) {
         outstanding.current = null
@@ -86,7 +92,10 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
   const source = read?.model ? t(`Read by ${modelName(read.model)}`, `由 ${modelName(read.model)} 讀取`)
     : t('Read by built-in rules', '由內建規則讀取')
   const vague = t('The van is having trouble', '車子好像有狀況')
-  const examples = w.locale === 'en-CA' ? [english, vague, chinese] : [chinese, vague, english]
+  const van = Math.min(2, world.vans.length)
+  const site = siteName(world.sites[0])
+  const examples = world.own ? [t(`Van ${van} is stuck, about 30 minutes`, `${van}號車塞車，大概晚30分鐘`), t(`20 more people at ${site}`, `${site}多了20人`), vague]
+    : w.locale === 'en-CA' ? [english, vague, chinese] : [chinese, vague, english]
   const length = (choice: Disruption) => 'minutes' in choice && choice.minutes ? t(`${n(choice.minutes)} minutes`, `${n(choice.minutes)} 分鐘`) : undefined
   /** One answer is a yes. Several answers name only what sets them apart. */
   const answer = (choice: Disruption, choices: Disruption[]) => {
@@ -102,8 +111,8 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
     <form onSubmit={event => { event.preventDefault(); void check(message) }}>
       <label id="intake-title" htmlFor="intake-message"><MessageSquareText size={20} aria-hidden="true" />{t('Or say it in one sentence', '或用一句話回報')}</label>
       <div className="intake-box">
-        <textarea id="intake-message" ref={box} required rows={2} value={message} maxLength={500} placeholder={t('Van 2 broke down, 40 minutes', '2 號車故障，需 40 分鐘修理')}
-          aria-describedby={capability ? 'intake-disclosure' : undefined} onChange={event => edit(event.currentTarget.value)}
+        <textarea id="intake-message" ref={box} required rows={2} value={message} maxLength={500} placeholder={t(`Van ${van} broke down, 40 minutes`, `${van} 號車故障，需 40 分鐘修理`)}
+          aria-describedby={capability || world.own ? 'intake-disclosure' : undefined} onChange={event => edit(event.currentTarget.value)}
           onKeyDown={event => {
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
             event.preventDefault()
@@ -144,7 +153,15 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
       </div>
       <button type="button" className="primary" disabled={busy} onClick={() => apply(change)}>{t('Apply change', '套用變更')} <ArrowRight size={17} /></button>
     </div>}
-    {capability && <p id="intake-disclosure"><small>{t('Reports are sent to OpenAI when read. Please leave out personal information.',
+    {world.own ? <div className="intake-reader">
+      {model && <label><input type="checkbox" checked={shared} onChange={event => {
+        setShared(event.currentTarget.checked)
+        store(readerKey, event.currentTarget.checked ? 'openai' : 'rules')
+        edit(message)
+      }} />{t(`Read with ${modelName(model)} from OpenAI`, `改用 OpenAI 的 ${modelName(model)} 讀取`)}</label>}
+      <p id="intake-disclosure"><small>{capability ? t('Your message and your site names are sent to OpenAI. Please leave out personal information.', '訊息和你的站名會傳送給 OpenAI，請勿填寫個人資料。')
+        : t('Messages are read in this browser. Nothing is sent.', '訊息只在這個瀏覽器裡讀取，不會送出。')}</small></p>
+    </div> : capability && <p id="intake-disclosure"><small>{t('Reports are sent to OpenAI when read. Please leave out personal information.',
       '讀取訊息時，文字會傳送給 OpenAI，請勿填寫個人資料。')}</small></p>}
   </section>
 }

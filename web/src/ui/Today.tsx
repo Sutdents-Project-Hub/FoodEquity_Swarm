@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowDown, ArrowRight, ClipboardCheck, CloudLightning, Clock3, FileX2, Layers, List, MapPin, Pause, Play, Sunset, Trash2, Truck } from 'lucide-react'
+import { ArrowDown, ArrowRight, ClipboardCheck, CloudLightning, Clock3, FileX2, Layers, List, MapPin, MapPinned, Megaphone, Pause, Play, Sunset, Trash2, Truck } from 'lucide-react'
 import type { DayState, Disruption, Plan } from '../engine'
 import type { Forecast } from '../engine/worker'
 import { disruptionName, explanation, heldNote, noPlanReason, plannedWait, siteName, unchangedNote, wasted } from './format'
@@ -12,6 +12,7 @@ import type { PlateData } from './Map'
 
 const Map = lazy(() => import('./Map'))
 const Intake = lazy(() => import('./Intake'))
+const ReportForm = lazy(() => import('./ReportForm'))
 const quick = [
   { type: 'breakdown', vanId: 'van-2' },
   { type: 'delay', vanId: 'van-3', minutes: 90 },
@@ -102,10 +103,10 @@ function WaitBars({ rows, w }: { rows: { label: string; count: number; tone?: st
   </div>)}</dl>
 }
 
-export default function Today({ state, forecast, w, busy, reduced, onDisrupt, onReplan, onReplanRest, onDrive, onCompare, onReview, onClose, onNext }: {
+export default function Today({ state, forecast, w, busy, reduced, onDisrupt, onReplan, onReplanRest, onDrive, onCompare, onReview, onClose, onNext, onSetup }: {
   state: DayState; forecast: Forecast; w: Words; busy: boolean; reduced: boolean;
-  onDisrupt: (change: Disruption) => Promise<boolean>; onReplan: () => Promise<boolean>; onReplanRest: () => void; onDrive: (id: string) => void;
-  onCompare: () => void; onReview: () => void; onClose: () => void; onNext: () => void;
+  onDisrupt: (change: Disruption, at?: number) => Promise<boolean>; onReplan: () => Promise<boolean>; onReplanRest: () => void; onDrive: (id: string) => void;
+  onCompare: () => void; onReview: () => void; onClose: () => void; onNext: () => void; onSetup: () => void;
 }) {
   const { t, n, time } = w
   const { world, effects, receipts } = state.snapshot
@@ -159,7 +160,8 @@ export default function Today({ state, forecast, w, busy, reduced, onDisrupt, on
   const saved = unchanged && current ? plannedWait(unchanged) - plannedWait(current) : undefined
   const spared = unchanged && current ? wasted(unchanged) - wasted(current) : undefined
   const lostMeals = !replanned && unchanged && before ? wasted(unchanged) - wasted(before) : 0
-  const canDisrupt = world.now < dayEnd
+  const canDisrupt = world.now < dayEnd(world)
+  const { own } = world
 
   useEffect(() => {
     if (disruptions) picker.current?.focus()
@@ -191,8 +193,8 @@ export default function Today({ state, forecast, w, busy, reduced, onDisrupt, on
     if (fromMap) drawer.current?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'instant' : 'smooth' })
   }
 
-  async function disrupt(change: Disruption) {
-    if (await onDisrupt(change)) {
+  async function disrupt(change: Disruption, at?: number) {
+    if (await onDisrupt(change, at)) {
       setDisruptions(false)
       requestAnimationFrame(() => document.querySelector<HTMLElement>('#page-title')?.focus())
     }
@@ -206,11 +208,20 @@ export default function Today({ state, forecast, w, busy, reduced, onDisrupt, on
   return <>
     <header className="page-heading today-heading">
       <div className="heading-copy"><h1 id="page-title" tabIndex={-1}>{t('Who is still waiting for a meal?', '今天誰還在等餐？')}</h1>
-        {!last && <p>{t('In October 2026, ', '2026 年 10 月，')}<a href="https://globalnews.ca/news/12099225/second-harvest-truck-vandalism/" target="_blank" rel="noreferrer">
+        {own ? <p>{t(`${n(world.sites.length)} ${world.sites.length === 1 ? 'site' : 'sites'}, ${n(world.vans.length)} ${world.vans.length === 1 ? 'van' : 'vans'}, ${n(sum(world.stock.map(batch => batch.meals)))} meals. Drive times and costs are estimates.`,
+          `${n(world.sites.length)} 站、${n(world.vans.length)} 台車、${n(sum(world.stock.map(batch => batch.meals)))} 份餐。行車時間和費用是估算值。`)}</p>
+        : !last && <p>{t('In October 2026, ', '2026 年 10 月，')}<a href="https://globalnews.ca/news/12099225/second-harvest-truck-vandalism/" target="_blank" rel="noreferrer">
             {t('thieves put seven Second Harvest food trucks out of service', '多倫多 Second Harvest 有七台送餐車遭竊賊破壞而停駛')}</a>
           {t('. This simulation shows who goes without when a van is lost.', '。這個模擬讓你看見，少了一台車，誰會吃不到飯。')}</p>}
       </div>
-      {!disruptions && canDisrupt && !last && <button className="primary" type="button" onClick={() => setDisruptions(true)}><CloudLightning size={19} />{t('Simulate a setback', '模擬突發狀況')}</button>}
+      <div className="heading-actions">
+        {!disruptions && canDisrupt && !last && (own ? <>
+          {stage === 'estimate' ? <button className="primary" type="button" disabled={busy} onClick={onReplanRest}><ClipboardCheck size={19} />{t('Review today’s plan', '審查今天的方案')}</button>
+            : stage === 'reviewed' && <button className="primary" type="button" onClick={onReview}><ClipboardCheck size={19} />{t('Approve today’s plan', '核准今天的方案')}</button>}
+          <button className="subtle" type="button" onClick={() => setDisruptions(true)}><Megaphone size={18} />{t('Report a change', '回報狀況')}</button>
+        </> : <button className="primary" type="button" onClick={() => setDisruptions(true)}><CloudLightning size={19} />{t('Simulate a setback', '模擬突發狀況')}</button>)}
+        <button className="subtle" type="button" onClick={onSetup}><MapPinned size={18} />{own ? t('Edit your day', '修改你的一天') : t('Use your own sites', '換成你的資料')}</button>
+      </div>
     </header>
     {disruptions && <section className="panel disruption-panel" aria-labelledby="disruption-title">
       <div className="section-top"><h2 id="disruption-title" ref={picker} tabIndex={-1}>{t('What happened?', '發生什麼事？')}</h2>
@@ -219,12 +230,15 @@ export default function Today({ state, forecast, w, busy, reduced, onDisrupt, on
           requestAnimationFrame(() => document.querySelector<HTMLElement>('#page-title')?.focus())
         }}>{t('Cancel', '取消')}</button>
       </div>
-      <div className="disruption-options">
-        <div className="disruption-grid">{quick.map(change => <button type="button" key={change.type} disabled={busy}
+      <div className="disruption-options">{own
+        ? <Suspense fallback={<p role="status">{t('Opening the report form…', '正在開啟回報表單…')}</p>}>
+          <ReportForm state={state} w={w} busy={busy} onReport={(change, at) => void disrupt(change, at)}>{apply => <Intake w={w} world={world} busy={busy} apply={apply} />}</ReportForm>
+        </Suspense>
+        : <><div className="disruption-grid">{quick.map(change => <button type="button" key={change.type} disabled={busy}
           onClick={() => void disrupt(change)}><Illustration kind={change.type} /><span>{disruptionName(change, w, world.sites)}</span></button>)}</div>
         <Suspense fallback={<p role="status">{t('Opening the message box…', '正在開啟訊息欄…')}</p>}>
           <Intake w={w} world={world} busy={busy} apply={change => void disrupt(change)} />
-        </Suspense>
+        </Suspense></>}
       </div>
     </section>}
     <div className="today-grid">
@@ -303,7 +317,7 @@ export default function Today({ state, forecast, w, busy, reduced, onDisrupt, on
               <button type="button" ref={nextStep} className="primary" onClick={onCompare}>{t('Compare the rules', '比較分配規則')} <ArrowRight size={18} /></button>
               <button type="button" className="subtle" onClick={onReview}><ClipboardCheck size={18} />{stage === 'approved' ? t('Open the review', '查看審查') : t('Review this plan', '審查這份方案')}</button>
             </>}
-            {last && stage !== 'estimate' && blocked !== 'vans' && !disruptions && <button type="button" className="text-button" onClick={() => setDisruptions(true)}>{t('Report another change', '回報其他狀況')}</button>}
+            {last && (own || stage !== 'estimate') && blocked !== 'vans' && !disruptions && <button type="button" className="text-button" onClick={() => setDisruptions(true)}>{t('Report another change', '回報其他狀況')}</button>}
           </>}
         </section>}
         <section className="panel sites-panel" style={desktopFit && !allSites ? { minHeight: desktopFit } : undefined} ref={drawer} aria-labelledby="sites-title">
@@ -321,9 +335,9 @@ export default function Today({ state, forecast, w, busy, reduced, onDisrupt, on
           {replanned && gains + losses > 0 && <p className="change-tally"><span><ChangeMark better />{t(`${n(gains)} sites gain`, `${n(gains)} 站改善`)}</span>
             <span><ChangeMark better={false} />{t(`${n(losses)} lose`, `${n(losses)} 站變差`)}</span></p>}
           <SiteList items={shortList} plates={plates} start={start} plan={plan} clock={clock} selected={selected} closed={closed} pick={pick} w={w} />
-          <button type="button" className="subtle site-toggle" aria-expanded={allSites} onClick={() => setAllSites(value => !value)}>
+          {sorted.length > rows && <button type="button" className="subtle site-toggle" aria-expanded={allSites} onClick={() => setAllSites(value => !value)}>
             {allSites ? t('Show fewer sites', '收起站點清單') : t(`All ${n(world.sites.length)} sites`, `全部 ${n(world.sites.length)} 個站點`)} <ArrowDown size={16} />
-          </button>
+          </button>}
         </section>
       </div>
     </div>

@@ -22,6 +22,10 @@
     {
       "source": "/results",
       "destination": "/index.html"
+    },
+    {
+      "source": "/setup",
+      "destination": "/index.html"
     }
   ],
   "headers": [
