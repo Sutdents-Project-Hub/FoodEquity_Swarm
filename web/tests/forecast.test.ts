@@ -35,7 +35,7 @@ function checkCounts(plan: Plan, day: DayState) {
     let point: Point | undefined
     for (const stop of trip.stops) {
       const site = world.sites.find(item => item.id === stop.siteId)!
-      if (point) expect(stop.arrive).toBeGreaterThanOrEqual(clock + parameters.service + travelTime(distance(point, site.point)))
+      if (point) expect(stop.arrive).toBeGreaterThanOrEqual(clock + parameters.service + travelTime(distance(point, site.point), day.snapshot.world))
       clock = stop.arrive
       point = site.point
       expect(stop.arrive).toBeGreaterThanOrEqual(site.open[0])
@@ -158,7 +158,7 @@ describe('carrying on with the earlier plan', () => {
       const { now, depot } = next.snapshot.world
       const { point } = vanPositions(day).find(van => van.vanId === change.vanId)!
       const home = availableAt(next.snapshot.world.vans.find(van => van.id === change.vanId)!, next.snapshot.effects, now) +
-        travelTime(distance(point, depot.point))
+        travelTime(distance(point, depot.point), next.snapshot.world)
       for (const trip of unchanged.trips.filter(trip => trip.vanId === change.vanId)) {
         if (trip.depart > now) expect(trip.loadAt).toBeGreaterThanOrEqual(home)
         else expect(trip.stops.every(stop => stop.arrive >= now + (change.minutes ?? 0))).toBe(true)

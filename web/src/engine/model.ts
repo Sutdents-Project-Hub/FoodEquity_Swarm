@@ -41,6 +41,12 @@ export const worldSchema = z.object({
   depot: z.object({ id, name: z.string(), point: pointSchema }).strict(),
   sites: z.array(siteSchema).min(1).max(158), vans: z.array(vanSchema).min(1).max(12),
   stock: z.array(batchSchema).max(100), backup: z.boolean(),
+  /** Only on a day a food bank entered itself. The simulated days never have it. */
+  own: z.object({
+    hours: interval, rule: optionsSchema.optional(),
+    /** Minutes a van stays at each site, and its average speed. */
+    pace: z.object({ service: z.int().min(1).max(120), speedKph: z.number().min(5).max(100) }).strict().optional(),
+  }).strict().optional(),
 }).strict().superRefine((world, context) => {
   for (const key of ['sites', 'vans', 'stock'] as const) {
     const items = world[key]

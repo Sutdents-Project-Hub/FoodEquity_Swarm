@@ -1,5 +1,6 @@
 import { dispatch, evaluatePlan, handover, liveMetrics, nextStop, sessionSchema, startDay } from './coordinator'
 import type { DayState, Handover } from './coordinator'
+import { dayEnd, paceOf } from './hours'
 import { measure } from './metrics'
 import { outstanding, total, zero } from './model'
 import type { Leg, Options, Plan, Snapshot, Stop, Trip, Unmet } from './model'
@@ -40,9 +41,9 @@ export function replay(input: unknown): Timeline {
   return commands.reduce<Timeline>(step, { day: startDay(world) })
 }
 
-/** The rule in force, or the one last sent to review, or the demo's starting rule. */
-export function currentRule({ commands, options, adopted }: DayState): Options {
-  if (!adopted && !commands.some(command => command.type === 'plan')) return demoRule
+/** The rule in force, or the one last sent to review, or the one this day started with. */
+export function currentRule({ snapshot, commands, options, adopted }: DayState): Options {
+  if (!adopted && !commands.some(command => command.type === 'plan')) return snapshot.world.own?.rule ?? demoRule
   const { policy, routing, welfareWeight } = adopted ?? options
   return { policy, routing, welfareWeight }
 }
@@ -50,7 +51,9 @@ export function currentRule({ commands, options, adopted }: DayState): Options {
 /** What Review starts from until the coordinator edits it. */
 export function reviewOptions(day: DayState): Options {
   if (day.reviewTrace) return day.options
-  const dailyBudget = day.adopted?.dailyBudget ?? (day.snapshot.effects.length ? demoBudget : undefined)
+  const { effects, world } = day.snapshot
+  // The low demo limit is there to show a returned plan. It has no place on a food bank's own day.
+  const dailyBudget = day.adopted?.dailyBudget ?? (effects.length && !world.own ? demoBudget : undefined)
   return dailyBudget === undefined ? currentRule(day) : { ...currentRule(day), dailyBudget }
 }
 
@@ -71,7 +74,7 @@ function obstacle({ reviewTrace, events }: DayState): Forecast['blocked'] {
 }
 
 function stageOf(day: DayState): Stage {
-  if (day.snapshot.world.now >= p.end) return 'closed'
+  if (day.snapshot.world.now >= dayEnd(day.snapshot.world)) return 'closed'
   if (day.approved) return 'approved'
   if (day.proposal) return 'reviewed'
   if (obstacle(day)) return 'returned'
@@ -116,7 +119,7 @@ function settle(plan: Plan, snapshot: Snapshot, trips: Trip[], causes: Map<strin
       },
     }]
   })
-  return { ...plan, trips, unmet, metrics: measure(snapshot, trips, p.end) }
+  return { ...plan, trips, unmet, metrics: measure(snapshot, trips, dayEnd(world)) }
 }
 
 /**
@@ -194,7 +197,7 @@ function carryOn(plan: Plan, previous: DayState, { snapshot }: DayState): Plan {
         const planned = previous.approved!.plan.trips[index].stops
         const next = trip.stops.at(0)
         const last = next ? planned[planned.findIndex(stop => stop.id === next.id) - 1] : planned.at(-1)
-        const leaves = last ? last.arrive + p.service : trip.depart
+        const leaves = last ? last.arrive + paceOf(world).service : trip.depart
         start = now
         point = here
         clock = Math.max(clock, leaves)
@@ -206,7 +209,7 @@ function carryOn(plan: Plan, previous: DayState, { snapshot }: DayState): Plan {
         start = Math.max(start, clock)
         km = distance(moving ? here : origin, depot.point)
         const length = distance(origin, depot.point)
-        const atDepot = start + travelTime(length)
+        const atDepot = start + travelTime(length, world)
         if (length) legs.push({ from: origin, to: depot.point, depart: start, arrive: atDepot })
         loadAt = Math.max(loadAt, atDepot)
         depart = loadAt + p.loading
@@ -215,20 +218,20 @@ function carryOn(plan: Plan, previous: DayState, { snapshot }: DayState): Plan {
       for (const stop of trip.stops) {
         const site = world.sites.find(item => item.id === stop.siteId)!
         const length = distance(point, site.point)
-        const ready = due ?? clock + travelTime(length) + closureDelay(effects, site.id, clock)
+        const ready = due ?? clock + travelTime(length, world) + closureDelay(effects, site.id, clock)
         const leaves = due === undefined ? clock : Math.max(clock, now)
         due = undefined
         const arrive = Math.max(ready, site.open[0])
-        const back = travelTime(distance(site.point, depot.point))
+        const back = travelTime(distance(site.point, depot.point), world)
         const portions = stop.portions.filter(portion =>
           world.stock.find(batch => batch.id === portion.batchId)!.useBy >= arrive)
         if (portions.length < stop.portions.length) causes.set(site.id, 'expiry')
-        if (arrive > site.open[1] || arrive + p.service + back > van.shift[1]) causes.set(site.id, free < p.end ? 'window' : 'vehicle')
+        if (arrive > site.open[1] || arrive + paceOf(world).service + back > van.shift[1]) causes.set(site.id, free < dayEnd(world) ? 'window' : 'vehicle')
         else if (portions.length) {
           legs.push({ from: point, to: site.point, depart: leaves, arrive: ready })
           stops.push({ ...stop, ready, arrive, portions })
           km += length
-          clock = arrive + p.service
+          clock = arrive + paceOf(world).service
           point = site.point
         }
       }
@@ -238,7 +241,7 @@ function carryOn(plan: Plan, previous: DayState, { snapshot }: DayState): Plan {
         continue
       }
       const length = distance(point, depot.point)
-      const returnAt = stops.length || stopped ? clock + travelTime(length) : Math.max(clock, trip.returnAt)
+      const returnAt = stops.length || stopped ? clock + travelTime(length, world) : Math.max(clock, trip.returnAt)
       legs.push({ from: point, to: depot.point, depart: Math.max(clock, start), arrive: returnAt })
       km += length
       clock = returnAt

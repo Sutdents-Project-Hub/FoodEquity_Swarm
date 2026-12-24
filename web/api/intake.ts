@@ -1,8 +1,7 @@
 import { z } from 'zod'
-import {
-  intakeContextSchema, intakeResultSchema, isApproximate, matchesMessage, messageSchema,
-} from '../src/engine/intake.ts'
+import { intakeContextSchema, intakeResultSchema, messageSchema } from '../src/engine/intake.ts'
 import type { IntakeContext } from '../src/engine/intake.ts'
+import { isRough, supportsChange } from '../src/engine/own-report.ts'
 
 const responseUrl = 'https://api.openai.com/v1/responses'
 export const defaultModel = 'gpt-6-luna'
@@ -80,9 +79,9 @@ function parseOutput(value: unknown, message: string, context: IntakeContext) {
     ? { status, change: Object.fromEntries(Object.entries(change).filter(([, field]) => field !== null)) }
     : { status, question })
   if (!result.success) return undefined
-  if (result.data.status === 'confirm' && !matchesMessage(message, result.data.change, context)) return undefined
+  if (result.data.status === 'confirm' && !supportsChange(message, result.data.change, context)) return undefined
   const usage = metricSchema.safeParse('usage' in value ? value.usage : undefined)
-  return { result: result.data, approximate: approximate || isApproximate(message, context), usage: usage.data }
+  return { result: result.data, approximate: approximate || isRough(message, context), usage: usage.data }
 }
 
 export function createIntakeHandler(settings: (request: Request) => Settings, upstream = fetch) {

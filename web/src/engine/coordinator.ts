@@ -3,8 +3,8 @@ import {
   commandSchema, id, minute, optionsDefault, optionsSchema, outstanding, total, worldSchema, zero,
 } from './model'
 import type { Demand, Disruption, Effect, Options, Plan, Point, Portion, Receipt, Snapshot, Stop, World } from './model'
+import { dayEnd, paceOf } from './hours'
 import { measure } from './metrics'
-import { parameters } from './parameters'
 import { allocate } from './policy'
 import { reviewPlan } from './review'
 import type { Review, ReviewIssue } from './review'
@@ -75,8 +75,8 @@ export function createDay(seed?: number, backup = false): DayState {
 export function startDay(world: World): DayState {
   const snapshot = initialSnapshot(world)
   return withEvents({
-    initialWorld: snapshot.world, snapshot, options: optionsDefault, operations: 0, events: [], commands: [],
-  }, (_, emit) => emit('day-1', 'Coordinator', 'day-started', 'done', { seed: world.seed }))
+    initialWorld: snapshot.world, snapshot, options: world.own?.rule ?? optionsDefault, operations: 0, events: [], commands: [],
+  }, (_, emit) => emit(`day-${world.day}`, 'Coordinator', 'day-started', 'done', { seed: world.seed }))
 }
 
 export function checkOversight(snapshot: Snapshot, plan: Plan): Oversight {
@@ -204,7 +204,7 @@ function extendCargoHolds(state: DayState, effects: Effect[]) {
     const current = availableAt(van, state.snapshot.effects, world.now)
     const revised = availableAt(van, effects, world.now)
     if (revised === current) return hold
-    const home = revised + travelTime(distance(point, world.depot.point))
+    const home = revised + travelTime(distance(point, world.depot.point), world)
     // A repair time reported for a van that was out for the day brings its cargo back sooner.
     return { ...hold, until: revised > current ? Math.max(hold.until, home) : home }
   })
@@ -217,7 +217,7 @@ function snapshotAtCurrentPositions(state: DayState, effects: Effect[] = state.s
   const receipts = extraReceipt ? [...state.snapshot.receipts, extraReceipt] : state.snapshot.receipts
   const anchors = Object.fromEntries(vanPositions(state).map(({ vanId, point }) => {
     const last = receipts.findLast(receipt => receipt.vanId === vanId)
-    return [vanId, { point, until: Math.max(world.now, (last?.at ?? 0) + parameters.service) }]
+    return [vanId, { point, until: Math.max(world.now, (last?.at ?? 0) + paceOf(world).service) }]
   }))
   const baseline = Object.fromEntries(state.approved.plan.trips.flatMap(trip =>
     trip.stops.map((stop, order) => [stop.siteId, { vanId: trip.vanId, order }])))
@@ -228,7 +228,7 @@ function snapshotAtCurrentPositions(state: DayState, effects: Effect[] = state.s
     const anchor = anchors[trip.vanId]
     const homeDistance = distance(anchor.point, world.depot.point)
     const returnAt = homeDistance === 0 ? world.now :
-      availableAt(van, effects, anchor.until) + travelTime(homeDistance)
+      availableAt(van, effects, anchor.until) + travelTime(homeDistance, world)
     if (returnAt <= world.now) continue
     const cargo = new Map<string, number>()
     for (const stop of trip.stops) for (const portion of stop.portions) {
@@ -258,7 +258,7 @@ export function applyChange(snapshot: Snapshot, input: Disruption): Snapshot {
   if (change.type !== 'disrupt') throw new Error('Expected a disruption.')
   const value = change.change
   const { world, effects } = snapshot
-  if (world.now >= parameters.end) throw new Error('This day is closed.')
+  if (world.now >= dayEnd(world)) throw new Error('This day is closed.')
   if ('vanId' in value && !world.vans.some(van => van.id === value.vanId)) throw new Error(`Unknown van: ${value.vanId}.`)
   if ('siteId' in value && !world.sites.some(site => site.id === value.siteId)) throw new Error(`Unknown site: ${value.siteId}.`)
   let { sites, stock } = world
@@ -275,7 +275,7 @@ export function applyChange(snapshot: Snapshot, input: Disruption): Snapshot {
   if (value.type === 'donation') {
     const readyAt = world.now + value.readyIn
     const useBy = Math.min(1440, readyAt + value.usableFor)
-    if (readyAt >= parameters.end) throw new Error('The donation is not ready during this day.')
+    if (readyAt >= dayEnd(world)) throw new Error('The donation is not ready during this day.')
     stock = [...stock, { id: `donation-${world.day}-${effects.length + 1}`, meals: value.meals, readyAt, useBy }]
   }
   return { ...snapshot, world: worldSchema.parse({ ...world, sites, stock }), effects: [...effects, { change: value, at: world.now }] }
@@ -293,8 +293,8 @@ export function handover({ world }: Snapshot, vanId: string, stop: Stop): Handov
   const at = Math.max(world.now, stop.arrive)
   const site = world.sites.find(site => site.id === stop.siteId)!
   const van = world.vans.find(van => van.id === vanId)!
-  const back = parameters.service + travelTime(distance(site.point, world.depot.point))
-  if (world.now >= parameters.end) return { portions: [], blocked: 'day' }
+  const back = paceOf(world).service + travelTime(distance(site.point, world.depot.point), world)
+  if (world.now >= dayEnd(world)) return { portions: [], blocked: 'day' }
   if (at > site.open[1]) return { portions: [], blocked: 'site' }
   if (at + back > van.shift[1]) return { portions: [], blocked: 'shift' }
   const portions = stop.portions.filter(portion => world.stock.some(batch => batch.id === portion.batchId && batch.useBy >= at))
@@ -312,6 +312,8 @@ export function dispatch(state: DayState, input: unknown): DayState {
     })
   }
   const command = result.data
+  const { own, now } = state.snapshot.world
+  if (command.type === 'next-day' && own && now >= own.hours[1]) return nextOwnDay(state)
   return withEvents(state, (copy, emit) => {
     copy.commands = [...copy.commands, command]
     copy.operations++
@@ -338,7 +340,7 @@ export function dispatch(state: DayState, input: unknown): DayState {
         invalid(copy, emit, error instanceof Error ? error.message : 'Disruption rejected.')
       }
     } else if (command.type === 'plan') {
-      if (world.now >= parameters.end) return invalid(copy, emit, 'Start the next day before planning.')
+      if (world.now >= dayEnd(world)) return invalid(copy, emit, 'Start the next day before planning.')
       copy.options = command.options
       const working = snapshotAtCurrentPositions(copy)
       const taskId = `plan-${copy.operations}`
@@ -360,8 +362,8 @@ export function dispatch(state: DayState, input: unknown): DayState {
       copy.proposal = undefined
       emit(reviewed.taskId, 'Coordinator', 'dispatch-approved', 'done', { by: 'human', onTime: review.onTime })
     } else if (command.type === 'advance') {
-      if (world.now >= parameters.end) return invalid(copy, emit, 'The day is already closed.')
-      const now = Math.min(parameters.end, world.now + command.minutes)
+      if (world.now >= dayEnd(world)) return invalid(copy, emit, 'The day is already closed.')
+      const now = Math.min(dayEnd(world), world.now + command.minutes)
       copy.snapshot = { ...snapshot, world: { ...world, now } }
       copy.proposal = undefined
       emit(`clock-${world.day}`, 'Coordinator', 'time-advanced', 'done', { from: world.now, to: now })
@@ -397,14 +399,14 @@ export function dispatch(state: DayState, input: unknown): DayState {
       })
       if (lateConfirmation) {
         copy.snapshot = { ...copy.snapshot, anchors: {
-          ...copy.snapshot.anchors, [command.vanId]: { point: site.point, until: world.now + parameters.service },
+          ...copy.snapshot.anchors, [command.vanId]: { point: site.point, until: world.now + paceOf(world).service },
         } }
         copy.approved = undefined
         copy.reviewTrace = undefined
         emit(receipt.taskId, 'Coordinator', 'dispatch-suspended', 'blocked', { reason: 'A late receipt changed the remaining itinerary.' })
       }
     } else {
-      if (world.now < parameters.end) return invalid(copy, emit, 'Advance to the end of the day before rolling over.')
+      if (world.now < dayEnd(world)) return invalid(copy, emit, 'Advance to the end of the day before rolling over.')
       const carry = remainingDemand(copy)
       emit(`day-${world.day}`, 'Oversight', 'day-closed', 'done', { carriedOver: carry, totals: liveMetrics(copy) })
       copy.snapshot = initialSnapshot(createWorld(world.seed, world.backup, world.day + 1, carry))
@@ -417,6 +419,22 @@ export function dispatch(state: DayState, input: unknown): DayState {
         carriedOverMeals: Object.values(carry).reduce((sum, entry) => sum + total(entry), 0),
       })
     }
+  })
+}
+
+/**
+ * A food bank's next day has the same sites, vans and food, plus the requests still open.
+ * It starts a new saved day, so opening the app stays quick after weeks of use.
+ */
+function nextOwnDay(state: DayState): DayState {
+  const { initialWorld, adopted, options, commands } = state
+  const { rule, ...own } = initialWorld.own!
+  const kept = adopted ?? (commands.some(command => command.type === 'plan') ? options : rule)
+  const carry = remainingDemand(state)
+  return startDay({
+    ...initialWorld, day: initialWorld.day + 1,
+    sites: initialWorld.sites.map(site => ({ ...site, carriedOver: carry[site.id] })),
+    own: { ...own, ...(kept ? { rule: { policy: kept.policy, routing: kept.routing, welfareWeight: kept.welfareWeight } } : {}) },
   })
 }
 

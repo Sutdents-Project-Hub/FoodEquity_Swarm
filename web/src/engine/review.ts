@@ -15,8 +15,8 @@ function kilometres(origin: Point, destination: Point) {
   return delta * degrees * parameters.detour * 6371
 }
 
-function drivingMinutes(km: number) {
-  return Math.ceil(60 * km / parameters.speedKph)
+function drivingMinutes(km: number, kilometresPerHour: number) {
+  return Math.ceil(60 * km / kilometresPerHour)
 }
 
 function sameLeg(a: Leg, b: Leg) {
@@ -38,6 +38,8 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
   }
   const plan: Plan = parsed.data
   const { world, effects, anchors, receipts } = snapshot
+  const stay = world.own?.pace?.service ?? parameters.service
+  const speed = world.own?.pace?.speedKph ?? parameters.speedKph
   const batches = new Map(world.stock.map(batch => [batch.id, batch]))
   const used = new Map<string, number>()
   const served = new Map<string, Demand>()
@@ -119,7 +121,7 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
     if (trip.start < earliest) fail('availability', `${vanId} cannot start before ${earliest}.`, vanId)
     if (origin.some((value, index) => value !== trip.anchor[index])) fail('position', 'Trip starts from the wrong position.', vanId)
     let km = kilometres(origin, depot)
-    const atDepot = trip.start + drivingMinutes(km)
+    const atDepot = trip.start + drivingMinutes(km, speed)
     const legs: Leg[] = km > 0 ? [{ from: origin, to: depot, depart: trip.start, arrive: atDepot }] : []
     if (trip.loadAt < atDepot || trip.depart !== trip.loadAt + parameters.loading) {
       fail('loading', 'The van needs time to reach the depot and load.', vanId)
@@ -143,7 +145,7 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
         if (at <= clock && remaining > 0) extra += Math.min(Math.floor((remaining + 1) / 2), 25)
       }
       const length = kilometres(point, site.point)
-      const earliestArrival = clock + drivingMinutes(length) + extra
+      const earliestArrival = clock + drivingMinutes(length, speed) + extra
       const serviceAt = Math.max(site.open[0], earliestArrival)
       if (stop.ready !== earliestArrival || stop.arrive !== serviceAt) {
         fail('arrival', `${site.name} travel ends at ${earliestArrival}, versus the planned ${stop.ready}. Service would start at ${serviceAt}.`, vanId, site.id)
@@ -155,11 +157,11 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
       km += length
       legs.push({ from: point, to: site.point, depart: clock, arrive: earliestArrival })
       point = site.point
-      clock = actual + parameters.service
+      clock = actual + stay
     }
     if (loaded > van.capacity) fail('capacity', `Load ${loaded} exceeds ${vanId} capacity ${van.capacity}.`, vanId)
     const returnKm = kilometres(point, depot)
-    const returnAt = clock + drivingMinutes(returnKm)
+    const returnAt = clock + drivingMinutes(returnKm, speed)
     legs.push({ from: point, to: depot, depart: clock, arrive: returnAt })
     km += returnKm
     if (returnAt > van.shift[1] || returnAt !== trip.returnAt) {
@@ -231,7 +233,7 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
   }
   for (const batch of world.stock) {
     const unused = batch.meals - (used.get(batch.id) ?? 0)
-    if (batch.useBy < parameters.end) discarded += unused
+    if (batch.useBy < (world.own?.hours[1] ?? parameters.end)) discarded += unused
     else undelivered += unused
   }
   if (Object.keys(plan.targets).length !== world.sites.length) fail('targets', 'The allocation has extra or missing sites.')

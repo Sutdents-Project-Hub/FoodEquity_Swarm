@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import neighbourhoodData from '../data/neighbourhoods.json' with { type: 'json' }
 import { neighbourhoodSchema, worldSchema, zero } from './model'
-import type { Demand, Effect, Point, Snapshot, Van, World } from './model'
+import type { Demand, Effect, Point, Site, Snapshot, Van, World } from './model'
+import { paceOf } from './hours'
 import { lowIncomeFactor, parameters as p } from './parameters'
 
 export const neighbourhoods = z.array(neighbourhoodSchema).length(158).parse(neighbourhoodData)
@@ -23,18 +24,33 @@ export function distance(a: Point, b: Point): number {
   return Math.hypot(dx, dy) * 6371 * p.detour
 }
 
-export const travelTime = (km: number) => Math.ceil(km / p.speedKph * 60)
+export const travelTime = (km: number, world: Pick<World, 'own'>) => Math.ceil(km / paceOf(world).speedKph * 60)
+
+/** Which way a place lies from the depot. Neighbours in this order share a van in the morning. */
+export const bearing = (depot: Point, point: Point) => Math.atan2(point[1] - depot[1], (point[0] - depot[0]) * 0.72)
+
+/** Gives each van's morning sites their order: always the nearest one next. */
+export function orderMorning(sites: Site[], vans: number, depot: Point) {
+  for (let van = 1; van <= vans; van++) {
+    const rest = sites.filter(site => site.morningVan === `van-${van}`)
+    let last = depot
+    for (let index = 0; rest.length; index++) {
+      rest.sort((a, b) => distance(last, a.point) - distance(last, b.point))
+      const site = rest.shift()!
+      site.morningOrder = index
+      last = site.point
+    }
+  }
+}
 
 export function createWorld(seed: number = p.defaultSeed, backup = false, day = 1,
   carry: Record<string, Demand> = {}): World {
   z.int().min(0).max(0xffff_ffff).parse(seed)
   const rnd = random((seed + (day - 1) * 17389) >>> 0)
   const depot = { id: 'depot', name: 'Fictional Toronto meal depot', point: [...p.depot] as Point }
-  const sorted = [...neighbourhoods].sort((a, b) => {
-    const angle = (point: Point) => Math.atan2(point[1] - depot.point[1], (point[0] - depot.point[0]) * 0.72)
-    return angle(a.point) - angle(b.point) || a.id - b.id
-  })
-  const sites = Array.from({ length: p.siteCount }, (_, index) => {
+  const sorted = [...neighbourhoods].sort((a, b) =>
+    bearing(depot.point, a.point) - bearing(depot.point, b.point) || a.id - b.id)
+  const sites = Array.from({ length: p.siteCount }, (_, index): Site => {
     const area = sorted[Math.floor((index + 0.5) * sorted.length / p.siteCount)]
     const id = `site-${index + 1}`
     const full = Math.max(22, Math.round(area.population * p.demandPerPopulation * (0.8 + rnd() * 0.4)))
@@ -47,16 +63,7 @@ export function createWorld(seed: number = p.defaultSeed, backup = false, day = 
       morningVan: `van-${Math.floor(index / 6) + 1}`, morningOrder: 0,
     }
   })
-  for (let van = 1; van <= 4; van++) {
-    const rest = sites.filter(site => site.morningVan === `van-${van}`)
-    let last = depot.point
-    for (let index = 0; rest.length; index++) {
-      rest.sort((a, b) => distance(last, a.point) - distance(last, b.point))
-      const site = rest.shift()!
-      site.morningOrder = index
-      last = site.point
-    }
-  }
+  orderMorning(sites, 4, depot.point)
   const vans = [...p.vans, ...(backup ? [p.backupCapacity] : [])].map((capacity, index) => ({
     id: `van-${index + 1}`, capacity, shift: [p.start, p.end - index * 8],
     costPerKm: 0.64 + index * 0.03, costPerHour: 28 + index,
