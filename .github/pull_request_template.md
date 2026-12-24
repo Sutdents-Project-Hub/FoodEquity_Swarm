@@ -1,20 +1,18 @@
-<!-- PR title：<type>(<scope>): <繁體中文描述>；type／scope 維持英文，描述使用繁體中文。 -->
+## Purpose
 
-## 目的
+What problem does this change solve, and what can people see afterwards?
 
-說明這次變更要解決的問題與可觀察結果。
+## Changes
 
-## 變更範圍
+-
 
-- 
+## Checks
 
-## 驗證
+- [ ] Commands run and their results (lint, typecheck, test, build, e2e)
+- [ ] README, `docs/` and `.env.example` are updated, or do not need to be
+- [ ] No secrets, personal data or private documents
 
-- [ ] 已列出實際執行的 lint、typecheck、test、build 或人工驗收
-- [ ] README、元件 README、`docs/` 與環境變數範例已同步或不需更新
-- [ ] 未包含秘密、`.env`、憑證、個資、內部／合約／商業文件
+## Risks
 
-## 風險與部署
-
-- 資料、權限、相容性、遷移、部署與回滾影響：
-- 尚未驗證或需要人工確認：
+- Effect on data, compatibility, deployment and rollback:
+- Not verified, or needs a person to check:
