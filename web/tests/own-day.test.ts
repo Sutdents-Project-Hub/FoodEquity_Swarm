@@ -276,6 +276,21 @@ describe('sites from a spreadsheet', () => {
     expect(['12,5', '%20', '20%%', '100.1', '1,000', '兩成'].map(share)).toEqual(Array(6).fill(undefined))
   })
 
+  it('never drops the end of a number whose comma split it in two', () => {
+    const result = read('name,area,meals\nA,Annex,1,000\nB,Annex,1,5\nC,Annex,"1,000"\nD,Annex,5,,')
+    expect(result.setup.sites.map(site => [site.name, site.meals])).toEqual([['C', 1000], ['D', 5]])
+    expect(brief(result)).toEqual(['2 meals split', '3 meals split'])
+    // The extra cell can also land in the next column.
+    const hours = read('name,area,meals,opens,closes\nA,Annex,1,000,9:00\nB,Annex,12,500\nC,Annex,60,830,1200\nD,Annex,2,9:00,12:00\nE,Annex,1,830,9:00')
+    expect(hours.setup.sites.map(site => [site.name, site.meals, site.opens])).toEqual([['C', 60, 510], ['D', 2, 540]])
+    expect(brief(hours)).toEqual(['2 meals split', '3 meals split', '6 meals split'])
+  })
+
+  it('asks which column counts when two have the same meaning', () => {
+    for (const header of ['name,area,meals,meals', 'name,area,meals,People']) expect(brief(read(`${header}\nA,Annex,12,120`))).toEqual(['1 meals twice'])
+    expect(brief(read('name,area,meals,notes\nA,Annex,12,120\nB,Annex,1,000'))).toEqual(['3 meals split'])
+  })
+
   it('updates the counts of sites already on the list and keeps what the row leaves empty', () => {
     const base = change(setup([40, 50]), 0, { name: '教會廚房', opens: 600, closes: 660, lowIncome: 55 })
     const result = read('站名\t份數\n教會廚房\t75\n新站點\t20', base)

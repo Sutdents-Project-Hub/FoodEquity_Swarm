@@ -35,6 +35,8 @@ function problemText({ code, column, value }: Problem, { t, n }: Words) {
   const short = value.length > 40 ? `${value.slice(0, 40)}…` : value
   switch (code) {
     case 'missing': return t(`There is no “${label}” column. The first row must hold the column names.`, `找不到「${label}」欄。第一列要放欄位名稱。`)
+    case 'twice': return t(`Two columns both look like “${label}”: ${value}. Rename or remove one of them.`, `有兩欄都像是「${label}」：${value}。請改掉或刪掉其中一欄。`)
+    case 'split': return t('This row has more cells than expected. A number with a comma needs quotes, like "1,000".', '這一列多了幾格。數字裡有逗號時要加引號，例如 "1,000"。')
     case 'empty': return column === 'neighbourhood' ? t('Add a neighbourhood, or lat and lng.', '請填社區，或填經緯度。') : t(`The ${label} cell is empty.`, `「${label}」是空的。`)
     case 'number': return t(`“${short}” in ${label} is not a whole number from 0 to ${n(limits.siteMeals)}.`, `「${label}」的「${short}」不是 0 到 ${n(limits.siteMeals)} 的整數。`)
     case 'percent': return t(`“${short}” in ${label} is not a number from 0 to 100.`, `「${label}」的「${short}」不是 0 到 100 的數字。`)
@@ -67,6 +69,8 @@ export default function ImportSites({ setup, apply, w }: { setup: Setup; apply: 
   }
 
   const rows = new Set(result?.problems.map(problem => problem.line)).size
+  // Column names have to be right before any row can be read.
+  const wholeTable = ['missing', 'twice'].includes(result?.problems[0]?.code ?? '')
   return <div className="import-sites">
     <p>{t('One row per site: name, neighbourhood, meals, opens, closes.', '每列一站：站名、社區、份數、開始、結束。')}
       <button type="button" className="text-button" onClick={() => save(t('sites-template.csv', '站點範本.csv'), templateSites(zh), 'text/csv')}>{t('Download a template', '下載範本')}</button></p>
@@ -81,13 +85,13 @@ export default function ImportSites({ setup, apply, w }: { setup: Setup; apply: 
       {result.added + result.updated > 0 && <p className="import-done"><Check size={18} aria-hidden="true" />{[
         result.added && t(`${n(result.added)} added`, `新增 ${n(result.added)} 站`), result.updated && t(`${n(result.updated)} updated`, `更新 ${n(result.updated)} 站`),
       ].filter(Boolean).join(t(', ', '、'))}</p>}
-      {rows > 0 && result.problems[0].code !== 'missing' && <p className="import-left"><TriangleAlert size={18} aria-hidden="true" />{t(`${n(rows)} ${rows === 1 ? 'row needs' : 'rows need'} a fix. Correct the text above and read it again.`, `有 ${n(rows)} 列需要修正。改好上面的內容再讀取一次。`)}</p>}
+      {rows > 0 && !wholeTable && <p className="import-left"><TriangleAlert size={18} aria-hidden="true" />{t(`${n(rows)} ${rows === 1 ? 'row needs' : 'rows need'} a fix. Correct the text above and read it again.`, `有 ${n(rows)} 列需要修正。改好上面的內容再讀取一次。`)}</p>}
       {result.full.length > 0 && <p className="import-left"><TriangleAlert size={18} aria-hidden="true" />{t(`A day holds ${n(limits.sites)} sites. Left out from row ${n(result.full[0])}: ${n(result.full.length)}.`,
         `一天最多 ${n(limits.sites)} 站。從第 ${n(result.full[0])} 列起有 ${n(result.full.length)} 站沒有放進來。`)}</p>}
       {!result.added && !result.updated && !rows && !result.full.length && <p>{t('There are no rows under the column names.', '欄位名稱下面沒有資料。')}</p>}
     </>}</div>
     {result && result.problems.length > 0 && <ul className="import-problems">{result.problems.map((problem, index) => <li key={index}>
-      <span>{problem.code !== 'missing' && <b>{t(`Row ${n(problem.line)}`, `第 ${n(problem.line)} 列`)}{problem.name && ` · ${problem.name.slice(0, limits.name)}`}</b>} {problemText(problem, w)}</span>
+      <span>{!wholeTable && <b>{t(`Row ${n(problem.line)}`, `第 ${n(problem.line)} 列`)}{problem.name && ` · ${problem.name.slice(0, limits.name)}`}</b>} {problemText(problem, w)}</span>
       {problem.areas && problem.areas.length > 0 && (problem.draft && setup.sites.length < limits.sites
         ? <span className="area-options">{t('Did you mean', '是不是')} {problem.areas.map(id => <button type="button" className="subtle" key={id} onClick={() => choose(problem, id)}>{area(id)!.name}</button>)}</span>
         : <span>{t('Closest names: ', '最接近的名稱：')}{problem.areas.map(id => area(id)!.name).join(t(', ', '、'))}</span>)}

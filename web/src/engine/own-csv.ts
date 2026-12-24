@@ -23,11 +23,15 @@ const chinese: Record<Column, string> = {
 }
 const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/\(\d+\)\s*$/u, '').replace(/[^\p{L}\p{N}]/gu, '')
 
+function separatorOf(source: string) {
+  const first = source.slice(0, source.search(/[\r\n]|$/u))
+  return ['\t', ';', ','].reduce((best, mark) => first.split(mark).length > first.split(best).length ? mark : best)
+}
+
 /** Splits comma, tab or semicolon separated text, with quoted cells. `line` is the row number a spreadsheet shows. */
 export function readTable(text: string) {
   const source = text.replace(/^\ufeff/u, '')
-  const first = source.slice(0, source.search(/[\r\n]|$/u))
-  const separator = ['\t', ';', ','].reduce((best, mark) => first.split(mark).length > first.split(best).length ? mark : best)
+  const separator = separatorOf(source)
   const rows: { line: number; cells: string[] }[] = []
   let cells: string[] = []
   let cell = ''
@@ -94,7 +98,7 @@ export const findArea = (text: string) => neighbourhoods.find(item => plain(item
 
 export type Problem = {
   line: number; column: Column; value: string; name: string
-  code: 'missing' | 'empty' | 'number' | 'percent' | 'time' | 'order' | 'unknown-area' | 'coordinates' | 'outside' | 'long' | 'repeated'
+  code: 'missing' | 'empty' | 'number' | 'percent' | 'time' | 'order' | 'unknown-area' | 'coordinates' | 'outside' | 'long' | 'repeated' | 'twice' | 'split'
   /** Neighbourhoods to choose from, and the site to add once one is chosen. */
   areas?: number[]; draft?: Omit<Place, 'neighbourhoodId' | 'point' | 'id'>
 }
@@ -114,6 +118,12 @@ export function importSites(text: string, setup: Setup, locate: (point: Point) =
   if (lacking.length) {
     return { ...result, problems: lacking.map(column => ({ line: header?.line ?? 1, column, value: '', name: '', code: 'missing' })) }
   }
+  const twice = columns.flatMap<Problem>(column => {
+    const alike = header.cells.filter(cell => headings[column].some(heading => plain(heading) === plain(cell)))
+    return alike.length > 1 ? [{ line: header.line, column, value: alike.join(' / '), name: '', code: 'twice' }] : []
+  })
+  if (twice.length) return { ...result, problems: twice }
+  const commas = separatorOf(text) === ','
   const { sites } = result.setup
   const seen = new Map<string, number>()
 
@@ -137,8 +147,13 @@ export function importSites(text: string, setup: Setup, locate: (point: Point) =
     else if (seen.has(nameKey(given))) fail('name', 'repeated', { value: String(seen.get(nameKey(given))) })
     seen.set(nameKey(given), seen.get(nameKey(given)) ?? line)
 
+    // Without quotes "1,000" becomes two cells, and one meal would be read.
+    const next = cells[position.meals + 1] ?? ''
+    const split = cells.slice(header.cells.length).some(Boolean) ||
+      commas && /^[1-9]\d{0,2}$/u.test(read('meals')) && (next === '000' || position.opens === position.meals + 1 && /^\d{3}$/u.test(next) && (next < '600' || read('meals').length === 1))
     const meals = number(read('meals'), limits.siteMeals)
-    if (meals === undefined) fail('meals', read('meals') ? 'number' : 'empty')
+    if (split) fail('meals', 'split')
+    else if (meals === undefined) fail('meals', read('meals') ? 'number' : 'empty')
     const share = read('low_income_percent') ? number(read('low_income_percent').replace(/[%％]$/u, ''), 100, true) : before?.lowIncome ?? null
     if (share === undefined) fail('low_income_percent', 'percent')
     const [opens, closes] = (['opens', 'closes'] as const).map(column => {

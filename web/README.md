@@ -36,7 +36,7 @@ To bring sites from a spreadsheet, choose **Import a list** and paste the rows o
 | `name` | site, 站名 | Yes |
 | `neighbourhood` | area, 社區 | Yes, unless `lat` and `lng` are filled in |
 | `lat`, `lng` | latitude, longitude, 緯度, 經度 | Instead of a neighbourhood |
-| `meals` | people, 份數 | Yes. Whole numbers, such as 1200 or 1,200. |
+| `meals` | people, 份數 | Yes. Whole numbers up to 1,000. In a CSV file, a number with a comma needs quotes: `"1,000"`. |
 | `opens`, `closes` | from, to, 開始, 結束 | No. Blank means 9:00 to 12:00. Write times like 9:00 or 1:30 PM. |
 | `low_income_percent` | 低收入比例 | No. Blank uses the city's figure. |
 
