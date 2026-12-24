@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Build the browser datasets from the two Toronto Open Data downloads."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+import json
+from pathlib import Path
+import re
+import subprocess
+from tempfile import TemporaryDirectory
+from xml.etree import ElementTree
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+PORTAL = "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/"
+BOUNDARIES = PORTAL + "fc443770-ef0a-4025-9c2c-2cb558bfab00/resource/0719053b-28b7-48ea-b863-068823a93aaa/download/neighbourhoods-4326.geojson"
+PROFILE = PORTAL + "6e19a90f-971c-46b3-852c-0c48c436d1fc/resource/19d4a806-7385-4889-acf2-256f1e079060/download/nbhd_2021_census_profile_full_158model.xlsx"
+SHEET = "hd2021_census_profile"
+ROWS = {
+    "name": "Neighbourhood Name",
+    "id": "Neighbourhood Number",
+    "population": "Total - Age groups of the population - 25% sample data",
+    "limAt": "Prevalence of low income based on the Low-income measure, after tax (LIM-AT) (%)",
+}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def read_profile(source):
+    with ZipFile(source) as workbook:
+        sheets = ElementTree.fromstring(workbook.read("xl/workbook.xml"))
+        require(sheets.find(".//{*}sheet").get("name") == SHEET, "Unexpected workbook layout")
+        shared = ElementTree.fromstring(workbook.read("xl/sharedStrings.xml"))
+        strings = ["".join(t.text or "" for t in item.findall(".//{*}t")) for item in shared]
+        sheet = ElementTree.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
+    selected = {}
+    for row in sheet.findall(".//{*}row"):
+        label_value = row.find("{*}c[@r='A" + row.get("r") + "']/{*}v")
+        if label_value is None or not label_value.text.isdigit():
+            continue
+        label = strings[int(label_value.text)]
+        if label not in ROWS.values():
+            continue
+        require(label not in selected, f"Duplicate workbook row: {label}")
+        values = {}
+        for cell in row:
+            value = cell.find("{*}v")
+            if value is not None:
+                values[re.sub(r"[0-9]+", "", cell.get("r"))] = (
+                    strings[int(value.text)] if cell.get("t") == "s" else value.text
+                )
+        selected[label] = (int(row.get("r")), values)
+    indices = {field: selected[label][0] for field, label in ROWS.items()}
+    values = {field: selected[label][1] for field, label in ROWS.items()}
+    profiles = {}
+    for column, raw_id in values["id"].items():
+        if column == "A":
+            continue
+        identifier = int(raw_id)
+        require(identifier not in profiles, f"Duplicate neighbourhood ID: {identifier}")
+        population = int(values["population"][column])
+        lim_at = float(values["limAt"][column])
+        require(population > 0 and 0 <= lim_at <= 100, f"Invalid profile: {identifier}")
+        profiles[identifier] = (column, values["name"][column], population, lim_at)
+    return profiles, indices
+
+
+def scan(rings, lat):
+    crossings = sorted(
+        a[0] + (b[0] - a[0]) * (lat - a[1]) / (b[1] - a[1])
+        for ring in rings
+        for a, b in zip(ring, ring[1:])
+        if (a[1] > lat) != (b[1] > lat)
+    )
+    return list(zip(crossings[::2], crossings[1::2]))
+
+
+def point_inside(original, simplified):
+    winner = (0, None)
+    for rings in original:
+        lats = [point[1] for point in rings[0]]
+        for index in range(1, 24):
+            lat = round(min(lats) + (max(lats) - min(lats)) * index / 24, 6)
+            for left, right in scan(rings, lat):
+                lng = round((left + right) / 2, 6)
+                if right - left > winner[0] and any(
+                    a < lng < b for polygon in simplified for a, b in scan(polygon, lat)
+                ):
+                    winner = (right - left, [lng, lat])
+    require(winner[1] is not None, "Could not find a point inside both geometries")
+    return winner[1]
+
+
+def polygons(geometry):
+    if geometry["type"] == "Polygon":
+        return [geometry["coordinates"]]
+    require(geometry["type"] == "MultiPolygon", "Unexpected Toronto geometry type")
+    return geometry["coordinates"]
+
+
+def indexed(features):
+    result = {int(feature["properties"]["AREA_LONG_CODE"]): feature for feature in features}
+    require(len(result) == len(features) == 158, "Expected 158 unique neighbourhood shapes")
+    return result
+
+
+def write_json(path, value):
+    path.write_text(json.dumps(value, separators=(",", ":"), ensure_ascii=False) + "\n")
+
+
+def build(map_path, profile_path, folder, accessed):
+    boundaries = indexed(json.loads(map_path.read_text())["features"])
+    profiles, indices = read_profile(profile_path)
+    require(boundaries.keys() == profiles.keys(), "Boundary and census neighbourhood IDs differ")
+
+    simplified_path = folder / "simplified.geojson"
+    subprocess.run([
+        str(ROOT / "node_modules/.bin/mapshaper"), str(map_path),
+        "-filter-fields", "AREA_LONG_CODE", "-simplify", "weighted", "12%", "keep-shapes",
+        "-o", "format=geojson", "precision=0.00001", str(simplified_path)
+    ], cwd=ROOT, check=True, timeout=30)
+    simplified = indexed(json.loads(simplified_path.read_text())["features"])
+    features = []
+    neighbourhoods = []
+    names_differ = []
+    for identifier in sorted(boundaries):
+        original = boundaries[identifier]
+        shape = simplified[identifier]["geometry"]
+        name = original["properties"]["AREA_NAME"]
+        _, profile_name, population, lim_at = profiles[identifier]
+        if name != profile_name:
+            names_differ.append({"id": identifier, "boundary": name, "profile": profile_name})
+        point = point_inside(polygons(original["geometry"]), polygons(shape))
+        features.append({"type": "Feature", "id": identifier, "properties": {"id": identifier}, "geometry": shape})
+        neighbourhoods.append({"id": identifier, "name": name, "population": population,
+                               "lowIncomeShare": lim_at / 100, "point": point})
+
+    target = ROOT / "src/data"
+    map_file = folder / "neighbourhoods.geojson"
+    write_json(map_file, {"type": "FeatureCollection", "features": features})
+    size = map_file.stat().st_size
+    require(size < 300_000, f"Simplified map exceeds 300 KB ({size} bytes)")
+    samples = []
+    for identifier in (1, 2, 174):
+        column, source_name, source_population, source_lim_at = profiles[identifier]
+        generated = next(value for value in neighbourhoods if value["id"] == identifier)
+        require(generated["population"] == source_population and
+                abs(generated["lowIncomeShare"] * 100 - source_lim_at) < 0.00001 and
+                generated["name"] == boundaries[identifier]["properties"]["AREA_NAME"],
+                f"Raw comparison failed for {identifier}")
+        samples.append({"id": identifier, "boundaryName": generated["name"], "profileName": source_name,
+                        "populationCell": f'{column}{indices["population"]}', "population": source_population,
+                        "limAtCell": f'{column}{indices["limAt"]}', "limAtPercent": source_lim_at})
+    (target / "neighbourhoods.geojson").write_bytes(map_file.read_bytes())
+    write_json(target / "neighbourhoods.json", neighbourhoods)
+    write_json(target / "sources.json", {
+        "attribution": "Contains information licensed under the Open Government Licence – Toronto.",
+        "licence": "https://www.toronto.ca/city-government/data-research-maps/open-data/open-data-licence/",
+        "downloadedOn": accessed, "censusYear": 2021, "limAtIncomeYear": 2020,
+        "boundaryUrl": BOUNDARIES, "profileUrl": PROFILE, "sheet": SHEET,
+        "boundaryFields": ["AREA_LONG_CODE", "AREA_NAME", "geometry"],
+        "profileFields": {field: {"label": label, "row": indices[field]} for field, label in ROWS.items()},
+        "matchedCount": len(profiles), "mapBytes": size,
+        "sampleComparisons": samples, "nameDifferences": names_differ,
+    })
+    print(f"Joined {len(profiles)} neighbourhoods. Map: {size} bytes.")
+    for sample in samples:
+        print(sample)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--boundaries", type=Path)
+    parser.add_argument("--profile", type=Path)
+    parser.add_argument("--accessed", default=date.today().isoformat(), type=lambda value: date.fromisoformat(value).isoformat())
+    args = parser.parse_args()
+    with TemporaryDirectory(prefix="foodequity-data-") as directory:
+        folder = Path(directory)
+        map_path = args.boundaries or folder / "boundaries.geojson"
+        profile_path = args.profile or folder / "profile.xlsx"
+        with ThreadPoolExecutor(max_workers=2) as downloads:
+            jobs = [
+                downloads.submit(
+                    subprocess.run, ["curl", "-fsSL", "--max-time", "38", upstream, "-o", str(filename)],
+                    check=True, timeout=40
+                )
+                for supplied, upstream, filename in (
+                    (args.boundaries, BOUNDARIES, map_path), (args.profile, PROFILE, profile_path)
+                )
+                if not supplied
+            ]
+            for job in jobs:
+                job.result()
+        build(map_path, profile_path, folder, args.accessed)
+
+
+if __name__ == "__main__":
+    main()
