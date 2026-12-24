@@ -12,6 +12,8 @@ export const demandSchema = z.object({ lowIncome: count, other: count }).strict(
 export const siteSchema = z.object({
   id, name: z.string().min(1), neighbourhoodId: count, point: pointSchema,
   open: interval, requests: demandSchema, carriedOver: demandSchema, morningVan: id, morningOrder: count,
+  /** Only on an own day: the share a person typed. */
+  lowIncomePercent: z.number().min(0).max(100).optional(),
 }).strict()
 export const vanSchema = z.object({
   id, capacity: count.min(1), shift: interval, costPerKm: z.number().positive(),

@@ -115,6 +115,7 @@ export function ownWorld(setup: Setup, day = 1, carried: Record<string, Demand> 
       id: site.id, name: site.name.trim(), neighbourhoodId: site.neighbourhoodId, point: site.point, open: [site.opens!, site.closes!],
       requests: { lowIncome, other: site.meals! - lowIncome }, carriedOver: carried[site.id] ?? zero(),
       morningVan: `van-${Math.floor(around.indexOf(site) * setup.vans.length / setup.sites.length) + 1}`, morningOrder: 0,
+      lowIncomePercent: site.lowIncome!,
     }
   })
   orderMorning(sites, setup.vans.length, setup.depot)

@@ -266,7 +266,10 @@ export function applyChange(snapshot: Snapshot, input: Disruption): Snapshot {
     sites = sites.map(site => {
       if (site.id !== value.siteId) return site
       const original = site.requests
-      const low = Math.round(value.added * original.lowIncome / Math.max(1, total(original)))
+      const all = total(original) + value.added
+      // A typed share holds for everyone who comes, even at a site that expected nobody.
+      const low = site.lowIncomePercent === undefined ? Math.round(value.added * original.lowIncome / Math.max(1, total(original)))
+        : Math.min(value.added, Math.max(0, Math.round(all * site.lowIncomePercent / 100) - original.lowIncome))
       return {
         ...site, requests: { lowIncome: original.lowIncome + low, other: original.other + value.added - low },
       }
