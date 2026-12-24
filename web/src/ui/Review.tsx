@@ -104,7 +104,13 @@ function Tradeoff({ first, revised, state, w, overBy }: {
 
 function ReviewStory({ state, w, busy, reduced, settings, replan, approve, goDrive, goCompare, events }: ReviewProps & { events: EngineEvent[] }) {
   const { t, cash, n } = w
-  const [cursor, setCursor] = useState(0)
+  const replayKey = 'foodequity-review-complete'
+  const task = state.reviewTrace?.taskId
+  const [cursor, setCursor] = useState(() => {
+    try { if (task && sessionStorage.getItem(replayKey) === task) return events.length - 1 }
+    catch { /* Playback works without session storage. */ }
+    return 0
+  })
   const [playing, setPlaying] = useState(true)
   const [speed, setSpeed] = useState(1)
   const proposal = state.proposal
@@ -138,6 +144,12 @@ function ReviewStory({ state, w, busy, reduced, settings, replan, approve, goDri
     : isReturned ? t('Sent back to Planning', '退回規劃站')
     : draftNumber > 0 ? draftNumber === 1 ? t('First draft', '第一版') : t('Revised draft', '修正版')
     : done ? t('No plan to approve yet', '還沒有可核准的方案') : t('Delivery report', '送餐回報')
+
+  useEffect(() => {
+    if (done && task) {
+      try { sessionStorage.setItem(replayKey, task) } catch { /* Playback still works. */ }
+    }
+  }, [done, task])
 
   useEffect(() => {
     if (reduced || approved || !playing || done) return
@@ -181,7 +193,7 @@ function ReviewStory({ state, w, busy, reduced, settings, replan, approve, goDri
       <section className="panel review-summary" aria-labelledby="dispatch-title">
         <span className="map-kicker">{w.rule(settings.policy)}</span>
         <h2 id="dispatch-title">{status}</h2>
-        {displayDraft && <><PlanMetrics plan={displayDraft} w={w} /><p>{w.waiting(plannedWait(displayDraft))}</p></>}
+        {displayDraft && <><PlanMetrics plan={displayDraft} w={w} /><p>{w.waiting(approved ? plateData(state, displayDraft).reduce((sum, item) => sum + item.waiting, 0) : plannedWait(displayDraft))}</p></>}
         {settings.dailyBudget !== undefined && <p className="review-budget-note">{t(`Demo budget: ${cash(settings.dailyBudget)} CAD`, `示範預算：${cash(settings.dailyBudget)} 加幣`)}</p>}
         {ready && proposal && <>
           <button type="button" className="primary" onClick={() => approve(proposal.taskId)}>

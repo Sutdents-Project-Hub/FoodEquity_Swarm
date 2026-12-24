@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ArrowRight, SlidersHorizontal } from 'lucide-react'
 import type { DayState, Options } from '../engine'
 import type { WorkerResponse } from '../engine/worker'
@@ -13,6 +14,7 @@ export default function Compare({ state, entries, options, busy, w, choose, upda
   state: DayState; entries?: Comparison; options: Options; busy: boolean; w: Words;
   choose: (policy: Options['policy']) => void; update: (options: Options) => void; retry: () => void;
 }) {
+  const [weightDraft, setWeightDraft] = useState<string>()
   const { t, n, waiting, rule, routing, pct } = w
   const models = entries?.map(entry => ({ ...entry, plates: plateData(state, entry.plan) })) ?? []
   const feasible = models.filter(entry => entry.plan)
@@ -69,10 +71,14 @@ export default function Compare({ state, entries, options, busy, w, choose, upda
           {(['fixed', 'central', 'swarm'] as const).map(method => <option key={method} value={method}>{routing(method)}</option>)}
         </select></label>
         <label>{t('Priority for low-income guests', '低收入家庭優先權重')}
-          <input type="number" disabled={busy} min="1" max="6" step=".1" value={options.welfareWeight}
-            onChange={event => {
-              if (event.currentTarget.validity.valid && event.currentTarget.value) update({ ...options, welfareWeight: event.currentTarget.valueAsNumber })
-            }} />
+          <input type="number" min="1" max="6" step=".1" value={weightDraft ?? options.welfareWeight}
+            onChange={event => setWeightDraft(event.currentTarget.value)}
+            onBlur={event => {
+              const { validity, value, valueAsNumber } = event.currentTarget
+              setWeightDraft(undefined)
+              if (value && validity.valid && valueAsNumber !== options.welfareWeight) update({ ...options, welfareWeight: valueAsNumber })
+            }}
+            onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} />
         </label>
       </div>
       <p>{t('Dashed rings mark sites where the rules change who waits. A daily spending limit can change the chosen plan during review.',

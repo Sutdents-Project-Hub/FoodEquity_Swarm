@@ -37,64 +37,134 @@ function storedLanguage(): Language {
   catch { return 'en' }
 }
 
-function useSimulation(enabled: boolean) {
-  const worker = useRef<Worker | null>(null)
-  const pending = useRef<((response: WorkerResponse | undefined) => void) | undefined>(undefined)
+function useSimulation(enabled: boolean, onExternal: () => void) {
+  const bridge = useRef<((message: WorkerRequest) => Promise<WorkerResponse | undefined>) | undefined>(undefined)
   const [data, setData] = useState<{ state: DayState; forecast: Forecast }>()
   const [busy, setBusy] = useState(true)
-  const [error, setError] = useState<'save' | 'restore' | 'request' | 'start' | 'rejected'>()
+  const [error, setError] = useState<'save' | 'restore' | 'request' | 'start' | 'rejected' | 'conflict'>()
   const [attempt, setAttempt] = useState(0)
+  const [viewEpoch, setViewEpoch] = useState(0)
 
   useEffect(() => {
     if (!enabled) return
-    const fail = () => {
-      setBusy(false)
-      setError('start')
-      const resolve = pending.current
-      pending.current = undefined
-      resolve?.(undefined)
+    let disposed = false
+    let occupied = false
+    let resolveMessage: ((message?: WorkerResponse) => void) | undefined
+    const read = () => {
+      try { return localStorage.getItem(storageKey) }
+      catch { return null }
     }
+    let revision = read()
     let engine: Worker
     try { engine = new Worker(new URL('./engine/worker.ts', import.meta.url), { type: 'module' }) }
-    catch { fail(); return }
-    worker.current = engine
-    engine.onmessage = ({ data: response }: MessageEvent<WorkerResponse>) => {
-      const resolve = pending.current
-      pending.current = undefined
-      setBusy(false)
-      if (response.type === 'state') {
-        setData(response)
-        if (response.notice) setError('restore')
-        if (response.state.events.at(-1)?.type === 'action-rejected') setError('rejected')
-        try {
-          const session = { format: 1, world: response.state.initialWorld, commands: response.state.commands }
-          localStorage.setItem(storageKey, JSON.stringify(session))
-        } catch { setError('save') }
-      } else if (response.type === 'error') setError('request')
-      resolve?.(response)
+    catch { setBusy(false); setError('start'); return }
+    engine.onmessage = ({ data: response }: MessageEvent<WorkerResponse>) => resolveMessage?.(response)
+    engine.onerror = () => { setError('start'); resolveMessage?.() }
+    const send = (message: WorkerRequest) => new Promise<WorkerResponse | undefined>(resolve => {
+      if (disposed) { resolve(undefined); return }
+      resolveMessage = resolve
+      engine.postMessage(message)
+    })
+    const clearView = () => {
+      setViewEpoch(value => value + 1)
+      try {
+        sessionStorage.removeItem('foodequity-replanned')
+        sessionStorage.removeItem('foodequity-review-complete')
+      } catch { /* View preferences are optional. */ }
     }
-    engine.onerror = fail
-    let session: unknown
-    try { session = JSON.parse(localStorage.getItem(storageKey) ?? 'null') }
-    catch { session = { invalid: true } }
-    engine.postMessage({ type: 'initialize', session } satisfies WorkerRequest)
+    const save = (state: DayState) => {
+      const session = { format: 1, world: state.initialWorld, commands: state.commands }
+      try {
+        const raw = JSON.stringify(session)
+        localStorage.setItem(storageKey, raw)
+        revision = raw
+      } catch { setError('save') }
+    }
+    const exclusive = <T,>(task: () => Promise<T>) => navigator.locks
+      ? navigator.locks.request(storageKey, task) : task()
+    const restore = async (raw: string | null) => {
+      revision = raw
+      let session: unknown
+      try { session = JSON.parse(raw ?? 'null') }
+      catch { session = { invalid: true } }
+      if (!raw) clearView()
+      const reply = await send({ type: 'initialize', session })
+      if (disposed || reply?.type !== 'state') return
+      if (reply.notice) {
+        clearView()
+        setError('restore')
+        if (read() === revision) save(reply.state)
+      }
+      setData(reply)
+    }
+    const synchronize = async () => {
+      if (disposed || occupied || read() === revision) return
+      occupied = true
+      setBusy(true)
+      onExternal()
+      try { await exclusive(() => restore(read())) }
+      finally {
+        occupied = false
+        if (!disposed) { setBusy(false); void synchronize() }
+      }
+    }
+    const changed = (event: StorageEvent) => {
+      if (event.key === storageKey || event.key === null) void synchronize()
+    }
+    window.addEventListener('storage', changed)
+    occupied = true
+    void exclusive(() => restore(read())).finally(() => {
+      occupied = false
+      if (!disposed) { setBusy(false); void synchronize() }
+    })
+
+    bridge.current = async message => {
+      if (disposed || occupied) return undefined
+      occupied = true
+      setBusy(true)
+      setError(undefined)
+      const before = revision
+      const transact = async () => {
+        if (disposed) return undefined
+        if (read() !== before) {
+          onExternal()
+          await restore(read())
+          setError('conflict')
+          return undefined
+        }
+        const reply = await send(message)
+        if (disposed) return undefined
+        if (read() !== before) {
+          onExternal()
+          await restore(read())
+          setError('conflict')
+          return undefined
+        }
+        if (reply?.type === 'state') {
+          setData(reply)
+          if (reply.state.events.at(-1)?.type === 'action-rejected') setError('rejected')
+          else if (message.type === 'command' && reply.state.events.at(-1)?.type === 'day-started') clearView()
+          save(reply.state)
+        } else if (reply?.type === 'error') setError('request')
+        return reply
+      }
+      try { return await (message.type === 'command' ? exclusive(transact) : transact()) }
+      finally {
+        occupied = false
+        if (!disposed) { setBusy(false); void synchronize() }
+      }
+    }
     return () => {
+      disposed = true
+      window.removeEventListener('storage', changed)
       engine.terminate()
-      worker.current = null
-      pending.current?.(undefined)
-      pending.current = undefined
+      bridge.current = undefined
+      resolveMessage?.()
     }
-  }, [attempt, enabled])
+  }, [attempt, enabled, onExternal])
 
-  const request = useCallback((message: WorkerRequest) => new Promise<WorkerResponse | undefined>(resolve => {
-    if (!worker.current || pending.current) { resolve(undefined); return }
-    setBusy(true)
-    setError(undefined)
-    pending.current = resolve
-    worker.current.postMessage(message)
-  }), [])
-
-  return { data, error, busy, request, retry: () => {
+  const request = useCallback((message: WorkerRequest) => bridge.current?.(message) ?? Promise.resolve(undefined), [])
+  return { data, error, busy, request, viewEpoch, retry: () => {
     setBusy(true)
     setError(undefined)
     setAttempt(value => value + 1)
@@ -126,7 +196,8 @@ function App() {
   const [reviewEdits, setReviewEdits] = useState<Options>()
   const [comparison, setComparison] = useState<{ state: DayState; options: Options; entries: Comparison }>()
   const [compareRetry, setCompareRetry] = useState(0)
-  const { data, error, busy, request, retry } = useSimulation(simulationEnabled)
+  const resetReviewEdits = useCallback(() => setReviewEdits(undefined), [])
+  const { data, error, busy, request, retry, viewEpoch } = useSimulation(simulationEnabled, resetReviewEdits)
   const state = data?.state
   const w = words(language)
   const { t } = w
@@ -197,6 +268,7 @@ function App() {
   }
 
   const alerts = {
+    conflict: t('Another tab updated this day. Check the latest plan and try again.', '另一個分頁已更新今天的進度，請查看最新方案後重試。'),
     save: t('This browser could not save the day. You can keep going here.', '瀏覽器無法儲存今天的進度，仍可在本頁繼續。'),
     restore: t('The saved day could not be opened. A fresh day is ready.', '無法讀取先前進度，已開啟新的一天。'),
     request: t('That change could not be completed. Try again.', '這項變更未能完成，請重試。'),
@@ -228,7 +300,7 @@ function App() {
         </div>
       </aside>
       <main id="content" tabIndex={-1}>
-        <PageBoundary key={path} w={w}><Suspense fallback={<Loading w={w} />}>
+        <PageBoundary key={`${path}/${viewEpoch}`} w={w}><Suspense fallback={<Loading w={w} />}>
           {error && (page !== '/results' || state) && <p className="notice" role="alert">{alerts[error]}</p>}
           {!known ? <section className="panel empty"><h1 id="page-title" tabIndex={-1}>{t('This page is off the route', '找不到這個頁面')}</h1>
             <a className="primary" href="/" onClick={event => link(event, '/')}>{t('Go to Today', '回到今天')}</a></section>

@@ -1,13 +1,13 @@
 import type { DayState, Plan } from '../engine'
+import { outstanding, total } from '../engine/demand'
 import { parameters } from '../engine/parameters'
 import type { PlateData } from './Map'
 
 export function plateData(state: DayState, plan?: Plan): PlateData[] {
   const { world, receipts } = state.snapshot
   return world.sites.map(site => {
-    const delivered = receipts.filter(receipt => receipt.siteId === site.id)
-      .flatMap(receipt => receipt.portions).reduce((sum, portion) => sum + portion.meals, 0)
-    const requested = site.requests.lowIncome + site.requests.other
+    const requested = total(outstanding(site, []))
+    const remaining = outstanding(site, receipts)
     const unmet = plan?.unmet.find(entry => entry.siteId === site.id)
     const approved = state.approved
     const confirmed = approved && approved.plan === plan
@@ -19,8 +19,8 @@ export function plateData(state: DayState, plan?: Plan): PlateData[] {
     const meals = (portions: typeof actual) => portions.reduce((sum, portion) => sum + portion.meals, 0)
     const extraWaiting = meals(expected) - meals(actual)
     const extraLow = meals(expected.filter(portion => portion.group === 'lowIncome')) - meals(actual.filter(portion => portion.group === 'lowIncome'))
-    return { site, requested, waiting: plan ? (unmet?.lowIncome ?? 0) + (unmet?.other ?? 0) + extraWaiting : Math.max(0, requested - delivered),
-      lowWaiting: plan ? (unmet?.lowIncome ?? 0) + extraLow : undefined }
+    return { site, requested, waiting: plan ? (unmet?.lowIncome ?? 0) + (unmet?.other ?? 0) + extraWaiting : total(remaining),
+      lowWaiting: plan ? (unmet?.lowIncome ?? 0) + extraLow : remaining.lowIncome }
   })
 }
 

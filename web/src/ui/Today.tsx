@@ -78,6 +78,7 @@ export default function Today({ state, forecast, w, busy, reduced, onDisrupt, on
   const plates = plateData(state, plan).map(item => ({
     ...item, change: baseline ? item.waiting - (baseline.find(before => before.site.id === item.site.id)?.waiting ?? 0) : undefined,
   }))
+  const currentWaiting = plates.reduce((sum, item) => sum + item.waiting, 0)
   const sorted = [...plates].sort((a, b) => (b.change ?? 0) - (a.change ?? 0) || b.waiting - a.waiting)
   const hardestHit = sorted.find(item => (item.change ?? 0) > 0)
   const picked = plates.find(item => item.site.id === selected)
@@ -143,7 +144,7 @@ export default function Today({ state, forecast, w, busy, reduced, onDisrupt, on
       <section className="panel map-panel" ref={mapPanel} aria-labelledby="map-title">
         <div className="map-heading">
           <div><span className="map-kicker"><MapPin size={16} />{t('Delivery map', '送餐地圖')} <span aria-hidden="true">·</span> {t(`Day ${n(world.day)}`, `第 ${n(world.day)} 天`)}</span>
-            <h2 id="map-title" aria-live="polite">{plan ? waiting(plates.reduce((sum, item) => sum + item.waiting, 0)) : t('No reviewed route available', '目前沒有通過審查的路線')}</h2>
+            <h2 id="map-title" aria-live="polite">{plan ? waiting(currentWaiting) : t('No reviewed route available', '目前沒有通過審查的路線')}</h2>
           </div>
           <button type="button" className="icon-button layer-button" aria-pressed={income} title={t('Low-income layer', '低收入比例圖層')}
             aria-label={t('Low-income layer', '低收入比例圖層')} onClick={() => setIncome(value => !value)}><Layers size={19} /></button>
@@ -175,7 +176,7 @@ export default function Today({ state, forecast, w, busy, reduced, onDisrupt, on
           <dl className="impact-totals">
             {earlier !== undefined && <div><dt>{t('Before', '原先等餐')}</dt><dd>{n(earlier)}</dd></div>}
             {forecast.original && <div><dt>{t('Unchanged', '沿用舊路線')}</dt><dd className="loss">{n(plannedWait(forecast.original))}</dd></div>}
-            {phase === 'replan' && forecast.current && <div><dt>{t('Replanned', '重新規劃後')}</dt><dd>{n(plannedWait(forecast.current))}</dd></div>}
+            {(phase === 'replan' || state.approved) && forecast.current && <div><dt>{t('Replanned', '重新規劃後')}</dt><dd>{n(currentWaiting)}</dd></div>}
           </dl>
           {phase === 'original' && hardestHit && <p className="impact-site">{t(
             `${n(hardestHit.change ?? 0)} more waiting at ${siteName(hardestHit.site)}`,
