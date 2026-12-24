@@ -141,8 +141,12 @@ export type Snapshot = {
   accruedCost: number
   /** Loads each van has already left the depot with today, whichever plan they belonged to. */
   departed: Record<string, number>
+  /** Trips that have left and still have stops to make, as they look from now. A new plan has to keep them. */
+  underway: Trip[]
+  /** The other trips of the last approved plan. A new plan may change them, but never brings fewer meals than they would. */
+  planned?: { options: Options; trips: Trip[] }
   baseline: Record<string, { vanId: string; order: number }>
 }
 
 export const zero = (): Demand => ({ lowIncome: 0, other: 0 })
-export { outstanding, total } from './demand.ts'
+export { asReceipts, outstanding, received, total } from './demand.ts'

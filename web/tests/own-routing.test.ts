@@ -131,7 +131,8 @@ describe('two loads a day for each van, whatever plan they belong to', () => {
     expect(Object.values(left).some(Boolean)).toBe(true)
     const { proposal } = evaluatePlan(day.snapshot, options)
     for (const van of day.snapshot.world.vans) {
-      expect((left[van.id] ?? 0) + proposal!.plan.trips.filter(trip => trip.vanId === van.id).length).toBeLessThanOrEqual(2)
+      const next = proposal!.plan.trips.filter(trip => trip.vanId === van.id && !day.snapshot.underway.some(kept => kept.vanId === van.id && kept.loadAt === trip.loadAt))
+      expect((left[van.id] ?? 0) + next.length).toBeLessThanOrEqual(2)
     }
   })
 })

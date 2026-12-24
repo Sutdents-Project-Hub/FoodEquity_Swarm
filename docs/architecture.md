@@ -117,7 +117,7 @@ A rule sets targets. Routing decides what can physically arrive, then left-over 
 
 ## What "plan unchanged" means
 
-`forecast.ts` takes the plan in force just before the latest setback and carries it on. Vans keep their stops, order and loads. Only the setback's own losses apply, and a driver skips a stop that has closed, whose meals have expired or that would overrun the shift.
+`carry-on.ts` takes the plan in force just before the latest setback and carries it on. Vans keep their stops, order and loads. Only the setback's own losses apply, and a driver skips a stop that has closed, whose meals have expired or that would overrun the shift.
 
 | Setback | What happens to the unchanged plan |
 | --- | --- |
@@ -130,6 +130,15 @@ A rule sets targets. Routing decides what can physically arrive, then left-over 
 A van reloads only once it is really back at the depot. If it breaks down on the way home, that means after the repair and the rest of the drive.
 
 People and meals are both conserved in every state. On time plus waiting equals requests. On time plus late plus discarded plus undelivered equals stock. Meals count as discarded when they expire before the day ends, and as undelivered when they are still good. After several setbacks, the earlier ones count as already replanned. A report the engine refuses changes nothing, also not the clock, and never becomes the setback to compare with, live or after a refresh. This is not the same as the experiment's fixed morning routes, which start from a geographic sequence without optimization.
+
+## A new plan while vans are on the road
+
+A trip that has left the depot stays with its van. A new plan keeps its remaining stops and meals, and only its own setback changes it: a delay or a timed repair moves it later, a road closure adds the detour, and a van that is out for the day loses it. New requests, extra food and problems of other vans only touch the trips that have not left. The planner counts the meals on the road as handed over, and that van as back at the depot when its trip ends. Review rejects a plan that changes such a trip, and drives the rest of it again with its own code.
+
+- **Never fewer meals than before.** The approved trips that have not left, including one that is being loaded, stay a candidate. When the search under the same rule finds fewer meals than they bring, they are proposed again. A setback of the van itself or a lower spending limit can still cost meals.
+- **Sharing goes on, it does not start over.** The rule counts what each site already received today and what is on its way, so a site that was served early does not get a second equal share first.
+- **A drop nobody confirmed has not been made**, as far as the app knows. The van can leave that site at the time of the report at the earliest. **Report something else** says so and suggests confirming finished drops first.
+- **A spending limit cannot call vans back.** When the trips on the road already cost more than the limit, they finish and nothing else leaves. The app then shows the real cost and says so.
 
 ## Where the day stands
 
@@ -154,7 +163,7 @@ Confirmed drops replace the planned figures of the approved plan, so a short del
 | Central replanning | One solver rebuilds all routes with insertion and local search |
 | Swarm replanning | Each van agent bids on open stops with its true added cost and lateness (contract net). The best bid wins, then vans may trade stops. |
 
-Central and Swarm get the same deterministic search budget and the same limits. Each van can return to the depot and load once more within its shift. A load that has left counts for the whole shift, also after a new plan, and Review counts loads for itself. A van called back halfway has used that load. A breakdown takes it out for the day unless Intake provides repair minutes. A repair time reported later brings it back. Food still on a broken van away from the depot stays unavailable until projected return. A day-long failure leaves that cargo out of available stock and the use-by clock still applies. Also measure how many stops change for drivers. Report the winner, even if it is not Swarm.
+Central and Swarm get the same deterministic search budget and the same limits. Each van can return to the depot and load once more within its shift. A load that has left counts for the whole shift, also after a new plan, and Review counts loads for itself. A breakdown takes a van out for the day unless Intake provides repair minutes. A repair time reported later brings it back. Food still on a broken van away from the depot stays unavailable until projected return. A day-long failure leaves that cargo out of available stock and the use-by clock still applies. Also measure how many stops change for drivers. Report the winner, even if it is not Swarm.
 
 ## Agents
 

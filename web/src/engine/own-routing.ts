@@ -1,6 +1,6 @@
 import { dayEnd, firstLoad, paceOf } from './hours'
 import { measure } from './metrics'
-import { groups, outstanding, total } from './model'
+import { groups, outstanding, received, total } from './model'
 import type { Leg, Options, Plan, Point, Portion, Snapshot, Trip, Unmet } from './model'
 import { parameters as p } from './parameters'
 import { allocate, bySite } from './policy'
@@ -45,7 +45,8 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
   const supply = lots.reduce((sum, lot) => sum + lot.meals, 0)
   const needs = Object.fromEntries(sites.map(site => [site.id, outstanding(site, receipts)]))
   const wanted = sites.map(site => total(needs[site.id]))
-  const targets = allocate(world.sites, needs, supply, options)
+  const had = received(receipts)
+  const targets = allocate(world.sites, needs, supply, options, {}, undefined, had)
   const budget = ceiling - snapshot.accruedCost - (world.backup ? p.backupFixedCost : 0)
 
   const points: Point[] = [...sites.map(site => site.point), world.depot.point]
@@ -124,7 +125,7 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
     room.reduce((sum, meals) => sum + meals, 0), Object.values(limits).reduce((sum, meals) => sum + meals, 0))
   let shares: number[] = []
   const share = (meals: number) => {
-    const given = allocate(sites, needs, meals, options, limits)
+    const given = allocate(sites, needs, meals, options, limits, undefined, had)
     shares = sites.map(site => total(given[site.id]))
   }
   share(most)
@@ -627,7 +628,7 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
       return true
     }
 
-    const given = allocate(sites, needs, supply, options, caps, site => visits[numberOf.get(site.id)!].some(drop => find(drop)))
+    const given = allocate(sites, needs, supply, options, caps, site => visits[numberOf.get(site.id)!].some(drop => find(drop)), had)
     for (const list of visits) for (const small of list) {
       const large = list.find(drop => drop !== small && drop.count > small.count)
       if (!large || small.count >= smallDrop) continue

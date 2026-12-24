@@ -73,7 +73,7 @@ function stationNotes(events: EngineEvent[], state: DayState, w: Words) {
     draft && (Number(draft.bids) ? t(`${n(Number(draft.bids))} bids${Number(draft.trades) ? `, ${n(Number(draft.trades))} stop ${Number(draft.trades) === 1 ? 'trade' : 'trades'}` : ''}`,
       `出價 ${n(Number(draft.bids))}${Number(draft.trades) ? `、車間換站 ${n(Number(draft.trades))}` : ''}`)
       : t(`${n(Number(draft.onTime))} on time`, `${n(Number(draft.onTime))} 份準時`)),
-    verdict && (verdict.type === 'review-passed' ? t('Within limits', '符合限制')
+    verdict && (verdict.type === 'review-passed' ? Number(verdict.data.cost) > (state.options.dailyBudget ?? Infinity) + .005 ? t('No new trips', '不加開車趟') : t('Within limits', '符合限制')
       : typeof over === 'number' ? t(`${cash(over)} over`, `超出 ${cash(over)}`) : t('Returned', '退回')),
     final && t(`${n(Number(final.unmetMeals))} waiting`, `${n(Number(final.unmetMeals))} 人等餐`),
   ]
@@ -277,7 +277,8 @@ function ReviewStory({ state, forecast, w, busy, reduced, settings, replan, appr
             </button>)}
         </div>}
         {shown.dailyBudget !== undefined && !refused && <p className="review-budget-note">{t(`Spending limit ${cash(shown.dailyBudget)}.`, `支出上限 ${cash(shown.dailyBudget)}。`)}{!state.snapshot.world.own && shown.dailyBudget === demoBudget &&
-          t(' Set low for this demo, so you can watch Review return a plan. It is not a real food bank’s budget.', '這是刻意設低的示範值，用來展示審查退回，不是食物銀行的真實預算。')}</p>}
+          t(' Set low for this demo, so you can watch Review return a plan. It is not a real food bank’s budget.', '這是刻意設低的示範值，用來展示審查退回，不是食物銀行的真實預算。')}{done && !choosing && reviewed && reviewed.metrics.cost > shown.dailyBudget + .005 &&
+          t(' Vans on the road already cost more than that, so no other trip leaves.', '路上的車已經花超過上限，所以不再加開其他車趟。')}</p>}
         {ready && !choosing && !finished && <button type="button" className="primary" onClick={() => approve(proposal.taskId)}>{t('Approve dispatch', '核准送餐')} <Check size={19} /></button>}
         {done && approved && !budgetEdited && !held.length && <button type="button" className="primary" onClick={goDrive}>{t('Open driver view', '開啟司機畫面')} <ArrowRight size={19} /></button>}
         {(finished || (stuck && !budgetEdited)) && <button type="button" className="primary" disabled={busy} onClick={closeDay}><Sunset size={19} />{t('Close the day', '結束今天的送餐')}</button>}
