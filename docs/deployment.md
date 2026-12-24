@@ -1,6 +1,6 @@
 # Deployment
 
-Not deployed yet. The plan is a Vercel project named `foodequity-swarm` with root directory `web`, install `pnpm install --frozen-lockfile`, build `pnpm build` and output `dist`. The build also writes `licenses.txt` with the licences of the bundled packages and font, linked from the footer. The main flow needs no environment variables.
+Not deployed yet. The plan is a Vercel project named `foodequity-swarm` with root directory `web`, install `pnpm install --frozen-lockfile`, build `pnpm build` and output `dist`. The build also writes `licenses.txt` with the licences of the bundled packages and font, and copies the project's `LICENSE` to `LICENSE.txt`. The footer links to both. That file sits one level above `web`, so keep the Vercel option that includes files outside the root directory in the build. The main flow needs no environment variables.
 
 ## Optional report reader
 

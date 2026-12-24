@@ -35,11 +35,20 @@ Four vans, 200 days, differences in on-time meals per day with 95% intervals. A 
 | Low-income areas first | +65.7 (47.0 to 84.8) | −10.6 (−19.9 to −1.3) |
 | Weighted shares | +115.2 (94.6 to 137.2) | −10.1 (−19.3 to −1.1) |
 
-- **Replanning helps.** Under equal shares it cut thrown-away meals from about 136 to 70 a day. Central planning reached about 55. Fixed morning routes hardly react: a van only adds a missed stop close to its last one. A real dispatcher would move more stops by phone, so the true gain would be smaller.
-- **Bidding does not beat one solver.** On average, central planning delivers 10 to 14 more meals on time per day than van teamwork, under every rule.
+- **Replanning helps.** Under equal shares it cut thrown-away meals from about 136 to 70 a day. Central planning reached about 55. Fixed morning routes hardly react: a van only adds a missed stop close to its last one. A real dispatcher may move more stops by phone, which would make the gain smaller. We have not tested that.
+- **Bidding does not beat one solver.** Averaged over 200 days, central planning delivers 10 to 14 more meals on time per day than van teamwork, depending on the rule. It does not win every day: van teamwork delivered more on 40, 52 and 38 of the 200 days under equal shares, low-income areas first and weighted shares.
 - **The rule changes who waits more than how many.** Low-income areas first and equal shares deliver about the same total. The difference is within noise. Unmet low-income need is 3.1% against 16.3%.
 - **There is room to improve.** In three small cases checked against every possible plan, van teamwork was 90, 4 and 0 meals short of the best. Central planning was 35, 0 and 25 short.
-- **A fifth van is a costly way to add meals.** Depending on the rule and route method, it brought extra meals on 73 to 101 of the 200 days. Each extra meal cost about $4.50 to $8.40, against about $0.41 for an average meal.
+- **A fifth van is a costly way to add meals.** Each extra meal cost about $4.50 to $8.40, against about $0.41 for an average meal. It helped on 73 to 101 of the 200 days and hurt on 10 to 15, because the route search is not exhaustive. Fixed morning routes give the extra van no stops, so nothing changes there.
+
+| Days out of 200 with a fifth van | Better | No change | Worse |
+| --- | --- | --- | --- |
+| Equal shares, central planning | 77 | 113 | 10 |
+| Equal shares, van teamwork | 93 | 94 | 13 |
+| Low-income areas first, central planning | 87 | 101 | 12 |
+| Low-income areas first, van teamwork | 101 | 88 | 11 |
+| Weighted shares, central planning | 73 | 115 | 12 |
+| Weighted shares, van teamwork | 77 | 108 | 15 |
 
 Costs cover vehicle and driver time only. Food, warehouse and staff costs are not included.
 
@@ -61,6 +70,6 @@ After the rules were frozen, 64 new sentences, half English and half Chinese, we
 
 ## What this cannot show
 
-The low-income group is an estimate from each neighbourhood's census rate, about 23% of requests. It stands in for whichever group a food bank chooses to put first. In a [2022 survey](https://www.dailybread.ca/wp-content/uploads/2023/06/DB-WhosHungryReport-2022-Digital-1.pdf), 96% of Toronto food bank clients lived below the poverty line, so a real food bank would pick a narrower group, such as families with young children.
+The low-income group is simulated: each neighbourhood's census rate times 1.65, about 23% of requests. The factor assumes that people who come to a food bank are more often low-income than residents. It is our choice, not a measurement. See [assumptions](architecture.md#assumptions-against-real-food-banks). The group stands in for whichever group a food bank chooses to put first. In a [2022 survey](https://www.dailybread.ca/wp-content/uploads/2023/06/DB-WhosHungryReport-2022-Digital-1.pdf), 96% of Toronto food bank clients lived below the poverty line, so a real food bank would pick a narrower group, such as families with young children.
 
 Requests, costs and travel times are simulated. Results compare methods under these assumptions and do not predict impact in Toronto.

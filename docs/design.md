@@ -30,25 +30,25 @@ The map is drawn from the Toronto shapes in the app's own style: soft land, lake
 
 | Route | First thing you see | Main action |
 | --- | --- | --- |
-| `/` Today | How many of today's people still wait, counting down as vans fill plates on the map. Disruption buttons are picture cards beside a one-sentence report with examples to tap. After a setback: before, plan unchanged and replanned, with meals thrown away. | **Simulate a setback**, then **Replan delivery**, then **Compare the rules** |
+| `/` Today | How many of today's people still wait, counting down as vans fill plates on the map. Disruption buttons are picture cards beside a one-sentence report with examples to tap. After a setback: before, plan unchanged and replanned, with meals thrown away. When no plan passes review: **No plan to approve** and what to do next. Once the day is over: how many got a meal and how many went without. | **Simulate a setback**, then **Replan delivery**, then **Compare the rules** |
 | `/compare` | One sentence on today's result, then three cards led by the number waiting. Sites that differ most are A, B and C on every map and list. Phones start with a three-line summary. A note links to the 200-day averages because one day can hinge on the route search. | **Use this rule** |
-| `/review` | Four illustrated workstations pass a map document. Each reports its own figures, such as bids and swaps. The first draft receives a budget stamp and goes back to Planning when needed. Two maps show the trade-off in cost, waiting and waste. | Two equal buttons with their consequences: **Approve the revised plan** or **Raise the limit** |
-| `/drive/:van` | Next stop, arrival time, one box per ten meals and a route map that fills plates after confirmation | **Delivered** |
-| `/results` | One question at a time: Who does each rule reach? How many people still wait? How much food is thrown away? What does a meal cost? Is a fifth van worth it? How close is it to the best possible plan? Gains and shortfalls get the same size. | Open the data |
+| `/review` | Four illustrated workstations pass a map document. Each reports its own figures, such as bids and swaps. The first draft receives a budget stamp and goes back to Planning when needed. Two maps show the trade-off in cost, waiting and waste. A plan already on the road sits in its own box with its own rule, limit and figures, so a returned draft never looks approved. | Two equal buttons with their consequences: **Approve the revised plan** or **Raise the limit** |
+| `/drive/:van` | Next stop, arrival time, one box per ten meals and a route map that fills plates after confirmation. A drop that can no longer be confirmed keeps the button, disabled, with the reason under it. | **Delivered** |
+| `/results` | One question at a time: Who does each rule reach? How many people still wait? How much food is thrown away? What does a meal cost? Is a fifth van worth it, and on how many days did it help, change nothing or hurt? How close is it to the best possible plan? Gains and shortfalls get the same size. | Open the data |
 
 Navigation: Today, Compare, Review, Drive, Results. Bottom bar on phones, slim side rail on wide screens. On phones the map stays on top with a draggable sheet that also has buttons.
 
 ## Words
 
 - "38 people still waiting at Thistletown", not "demand shortfall 38".
-- Rules are **Equal shares**, **Low-income areas first** and **Weighted shares** (平均分配, 低收入社區優先, 加權分配). Say on screen that low-income need is estimated from census rates.
+- Rules are **Equal shares**, **Low-income areas first** and **Weighted shares** (平均分配, 低收入社區優先, 加權分配). Say on screen that low-income need is simulated from census rates times 1.65.
 - When a 95% interval includes zero, say there is no clear difference.
 - One heading and at most one supporting line above the fold. Explanations open on demand.
 - Say why in one line: "Van 3 would arrive after the meals expire."
 
 ## Motion
 
-Vans move while the day plays, with pause and speed control. Vans start in separate parking slots. A plate fills in 250 ms as a van arrives in the preview, or when a driver confirms delivery on their own route. Replanning draws the new route over the old one in 300 ms. The headline and clock follow the vans. Screen readers hear the final number once. With reduced motion, show the end state.
+Vans move while the day plays, with pause and speed control. Vans start in separate parking slots. A plate fills in 250 ms as a van arrives in the preview, or when a driver confirms delivery on their own route. Replanning draws the new route over the old one in 300 ms. The headline, site list and clock follow the vans. Screen readers hear the final number once. With reduced motion, show the end state, even when the setting changes partway through a run.
 
 ## Accessibility
 

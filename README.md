@@ -31,7 +31,7 @@ pnpm test:e2e
 
 ## Limits and evidence
 
-Toronto neighbourhood boundaries and profiles inform the map ([Open Government Licence – Toronto](https://www.toronto.ca/city-government/data-research-maps/open-data/open-data-licence/)). Sites, demand, routes, cost, timing and delivery receipts are simulated. The demo does not dispatch real vehicles or store information about individual guests. Results charts read the recorded benchmark in `web/bench/results`. On average, central planning delivers 10 to 14 more meals on time per day than van teamwork, under every rule.
+Toronto neighbourhood boundaries and profiles inform the map ([Open Government Licence – Toronto](https://www.toronto.ca/city-government/data-research-maps/open-data/open-data-licence/)). Sites, demand, routes, cost, timing and delivery receipts are simulated. The demo does not dispatch real vehicles or store information about individual guests. Results charts read the recorded benchmark in `web/bench/results`. Averaged over 200 days, central planning delivers 10 to 14 more meals on time per day than van teamwork, depending on the rule.
 
 [Web setup](web/README.md) · [Architecture](docs/architecture.md) · [Design](docs/design.md) · [Evaluation](docs/evaluation.md) · [Competition notes](docs/competition.md) · [Data and credits](docs/integrations.md)
 

@@ -11,7 +11,7 @@ web/
     routing.ts     fixed, central, swarm bidding and reloads
     review.ts      independent recalculation and limits
     coordinator.ts board, events and approval
-    forecast.ts    the plan before a setback, carried on unchanged, and replanned
+    forecast.ts    where the day stands, and the plan before a setback, unchanged and replanned
     metrics.ts
   src/data/        generated Toronto data with source and date
   src/main.tsx     application shell and routes
@@ -23,7 +23,7 @@ web/
 ## Data
 
 - Neighbourhood shapes, population and low-income share (LIM-AT) come from the City of Toronto, 158 neighbourhoods, 2021 census, under the [Open Government Licence – Toronto](https://www.toronto.ca/city-government/data-research-maps/open-data/open-data-licence/). Low-income rates use 2020 incomes, when pandemic benefits pushed the [national rate](https://www150.statcan.gc.ca/n1/daily-quotidien/220713/dq220713d-eng.htm) down to 11.1% from 14.4% in 2015. They likely understate need today. `scripts/build-data` downloads, simplifies and records the source, licence, date and row used.
-- 24 delivery sites are **fictional** and placed inside real neighbourhoods. Their requests are simulated from population and low-income share. The map carries a "Simulated sites" note. Never name a real organization.
+- 24 delivery sites are **fictional** and placed inside real neighbourhoods. Their requests are simulated from population and census low-income share. The map carries a "Simulated sites" note. Never name a real organization.
 - Travel time is straight-line distance times a detour factor and a speed. It is an assumption, shown as one.
 
 ## Assumptions against real food banks
@@ -36,7 +36,8 @@ web/
 | 26 km/h | Slightly faster than [measured downtown traffic](https://globalnews.ca/news/11644993/toronto-traffic-report-2025), about 22.5 km/h |
 | Unmet requests move to the next run | At a real site that may be a week away |
 | Every trip starts from one depot | Pickups from donors are not modelled |
-| Low-income requests are counted separately | An estimate from each neighbourhood's census rate, about 23% of requests. It stands in for whichever group a food bank chooses to put first. In a [2022 survey](https://www.dailybread.ca/wp-content/uploads/2023/06/DB-WhosHungryReport-2022-Digital-1.pdf), 96% of Toronto food bank clients lived below the poverty line, so a real food bank would pick a narrower group, such as families with young children. |
+| Low-income requests are each neighbourhood's census rate times 1.65 | We assume the people who come to a food bank are more often low-income than residents. The 1.65 is our choice, not a measurement. The result is rounded to whole requests at each site and can never exceed the site's total. It lifts the low-income part from about 14% to about 23% of requests. |
+| Low-income requests are counted separately | The group stands in for whichever group a food bank chooses to put first. In a [2022 survey](https://www.dailybread.ca/wp-content/uploads/2023/06/DB-WhosHungryReport-2022-Digital-1.pdf), 96% of Toronto food bank clients lived below the poverty line, so a real food bank would pick a narrower group, such as families with young children. |
 
 ## Browser interface
 
@@ -48,7 +49,7 @@ web/
 | `/drive/:van` | Next approved stop, single-van route, and a full or partial meal receipt that fills its plate |
 | `/results` | One benchmark question at a time, with a chart and data table |
 
-The UI worker computes the forecast before a setback, the same plan carried on unchanged, and the replanned forecast. **Replan delivery** issues the same `plan` command Review uses, so Review continues with the plan already on Today. Animation shows those forecasts and replays recorded handoffs. The review UI uses the in-memory snapshots of drafts produced by the coordinator. Session replay rebuilds that evidence from the same commands. Forecast playback fills plates and counts down the headline at scheduled arrival without advancing the engine clock. Receipt confirmation advances the simulation to the actual scheduled arrival when needed. The browser stores a replayable session and language preference locally. Changing language does not dispatch or reset any commands.
+The UI worker computes the forecast before a setback, the same plan carried on unchanged, and the replanned forecast. **Replan delivery** issues the same `plan` command Review uses, so Review continues with the plan already on Today. Animation shows those forecasts and replays recorded handoffs. The review UI uses the in-memory snapshots of drafts produced by the coordinator. Session replay rebuilds that evidence from the same commands. Forecast playback fills plates and counts down the headline at scheduled arrival without advancing the engine clock. The site list follows the same clock, so its rows always add up to the headline. When motion is reduced, playback ends at once on the finished numbers. Receipt confirmation advances the simulation to the actual scheduled arrival when needed. The browser stores a replayable session and language preference locally. Changing language does not dispatch or reset any commands.
 
 The app uses same-origin static assets, including the SVG geometry input and Lato. The map, secondary screens and benchmark summary load on demand. The public demo does not request either optional integration.
 
@@ -80,9 +81,26 @@ A rule sets targets. Routing decides what can physically arrive, then left-over 
 | Van runs late | It drives the same route late |
 | Road closes | The detour also delays later stops on the same van |
 | More guests | Loads stay the same, so the extra guests wait |
-| Extra meals arrive | No van collects them, so they are thrown away |
+| Extra meals arrive | No van collects them, so nobody receives them. Those that expire today are thrown away. |
 
-People and meals are both conserved: served plus waiting equals requests, and delivered plus discarded equals stock. After several setbacks, the earlier ones count as already replanned. This is not the same as the experiment's fixed morning routes, which start from a geographic sequence without optimization.
+A van reloads only once it is really back at the depot. If it breaks down on the way home, that means after the repair and the rest of the drive.
+
+People and meals are both conserved in every state. On time plus waiting equals requests. On time plus late plus discarded plus undelivered equals stock. Meals count as discarded when they expire before the day ends, and as undelivered when they are still good. After several setbacks, the earlier ones count as already replanned. A report the engine refuses never becomes the setback to compare with, live or after a refresh. This is not the same as the experiment's fixed morning routes, which start from a geographic sequence without optimization.
+
+## Where the day stands
+
+`forecastDay` names one stage, and every screen words itself from that stage.
+
+| Stage | Meaning |
+| --- | --- |
+| `estimate` | Nothing is reviewed yet. The numbers are a forecast. |
+| `reviewed` | A plan passed review and waits for approval |
+| `returned` | No plan passed. Today offers the spending limit, a repair time or closing the day, and claims no improvement. |
+| `approved` | Vans follow an approved plan. It stays in force, with its own rule, limit and figures, until another plan is approved, even if a later review is returned. |
+| `lapsed` | A late receipt changed the remaining times, so the rest needs a new plan |
+| `closed` | The day is over. Only confirmed drops count. |
+
+Confirmed drops replace the planned figures of the approved plan, so a short delivery shows at once on Today and Review and in the "before" of the next setback. A van that has arrived but has not confirmed counts as on schedule while the drop can still be confirmed. Once the site has closed or the shift would overrun, that van's remaining stops count as missed, **Delivered** is disabled with the reason, and the app offers to plan the rest again. After a setback, replanning keeps the rule in force and any limit a person approved.
 
 ## Routing methods
 
@@ -92,7 +110,7 @@ People and meals are both conserved: served plus waiting equals requests, and de
 | Central replanning | One solver rebuilds all routes with insertion and local search |
 | Swarm replanning | Each van agent bids on open stops with its true added cost and lateness (contract net). The best bid wins, then vans may trade stops. |
 
-Central and Swarm get the same deterministic search budget and the same limits. Each van can return to the depot and load once more within its shift. A breakdown takes it out for the day unless Intake provides repair minutes. Food still on a broken van away from the depot stays unavailable until projected return. A day-long failure leaves that cargo out of available stock and the use-by clock still applies. Also measure how many stops change for drivers. Report the winner, even if it is not Swarm.
+Central and Swarm get the same deterministic search budget and the same limits. Each van can return to the depot and load once more within its shift. A breakdown takes it out for the day unless Intake provides repair minutes. A repair time reported later brings it back. Food still on a broken van away from the depot stays unavailable until projected return. A day-long failure leaves that cargo out of available stock and the use-by clock still applies. Also measure how many stops change for drivers. Report the winner, even if it is not Swarm.
 
 ## Agents
 
@@ -104,7 +122,7 @@ Central and Swarm get the same deterministic search budget and the same limits. 
 | Oversight | Compares the plan with the rule and the remaining needs, prepares the approval, follows receipts | Dispatches |
 | Coordinator | Moves cards, sends failed reviews back with the reason, stops after three tries and asks a person | Invents results |
 
-Every attempt uses the current disruption data. The first plan prioritizes feasible deliveries without a spending cap. If Review recalculates a larger cost than the bank’s daily budget, it records the amount over budget and returns the plan. The second search enforces the cap. A third attempt favors low-cost stops. When none produces a reviewable plan with service, the coordinator asks a person. Unmet requests expose a reason code, requested and planned counts, the policy target, stock and opening times so the interface can translate the explanation.
+Every attempt uses the current disruption data. The first plan prioritizes feasible deliveries without a spending cap. If Review recalculates a larger cost than the bank’s daily budget, it records the amount over budget and returns the plan. The second search enforces the cap. A third attempt favors low-cost stops. An empty plan fails review whenever requests and usable meals remain, with or without a limit. It passes only when there is nothing left to do. When no draft passes, the coordinator asks a person. Unmet requests expose a reason code, requested and planned counts, the policy target, stock and opening times so the interface can translate the explanation.
 
 ## Coordinator and Hermes
 
