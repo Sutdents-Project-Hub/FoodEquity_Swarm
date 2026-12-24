@@ -254,6 +254,21 @@ describe('sites from a spreadsheet', () => {
     expect(brief(read(''))).toEqual(['1 name missing', '1 meals missing'])
   })
 
+  it('leaves out a count or a time that could mean something else, and says which cell it is', () => {
+    const result = read(['份數,站名,社區,開始,結束', '10%,百分比,Annex,08:00,14:00', '"1,5",小數,Annex,08:00,14:00', '1,怪時間,Annex,08:01:99,0.99999', '"1,000",千分位,Annex,08:00:30,0.5'].join('\n'))
+    expect(result.setup.sites.map(site => [site.name, site.meals, site.opens, site.closes])).toEqual([['千分位', 1000, 480, 720]])
+    expect(result.problems.map(({ line, column, code, value }) => [line, column, code, value])).toEqual([
+      [2, 'meals', 'number', '10%'], [3, 'meals', 'number', '1,5'], [4, 'opens', 'time', '08:01:99'], [4, 'closes', 'time', '0.99999']])
+
+    const meals = (text: string) => read(`name\tneighbourhood\tmeals\nA\tAnnex\t${text}`).setup.sites[0]?.meals
+    expect(['60', '60.0', '１２０', '1,000', '1 000', '1\u00a0000', '1,000.00', '０'].map(meals)).toEqual([60, 60, 120, 1000, 1000, 1000, 1000, 0])
+    expect(['1.5', '12,34', '1,2000', '0,120', '1.200,5', '10 %', '％10', '-5', '+5', '1e3', '六十', '60人', '1 2', '99999999'].map(meals)).toEqual(Array(14).fill(undefined))
+
+    const share = (text: string) => read(`name\tneighbourhood\tmeals\tlow_income_percent\nA\tAnnex\t5\t${text}`).setup.sites[0]?.lowIncome
+    expect(['20%', '20 %', '２０％', '12.5', '.5', '100', '0%'].map(share)).toEqual([20, 20, 20, 12.5, .5, 100, 0])
+    expect(['12,5', '%20', '20%%', '100.1', '1,000', '兩成'].map(share)).toEqual(Array(6).fill(undefined))
+  })
+
   it('updates the counts of sites already on the list and keeps what the row leaves empty', () => {
     const base = change(setup([40, 50]), 0, { name: '教會廚房', opens: 600, closes: 660, lowIncome: 55 })
     const result = read('站名\t份數\n教會廚房\t75\n新站點\t20', base)
@@ -287,6 +302,9 @@ describe('sites from a spreadsheet', () => {
     expect(['8:30', '08:30', '8:30 a.m.', '8:30 PM', '0830', '9', '12 am', '12:15pm', '下午1:30', '１３：０５', '9點', '9點30分', '0.375', '13:30:00', '9點半', '下午1點半'].map(readTime))
       .toEqual([510, 510, 510, 1230, 510, 540, 0, 735, 810, 785, 540, 570, 540, 810, 570, 810])
     expect(['', 'noon', '24:00', '9:60', '13 pm', '1:2:3:4', '-1'].map(readTime)).toEqual(Array(7).fill(undefined))
+    // Seconds must be real seconds, and nothing rounds into the next day.
+    expect(['8:01:59', '8:01:00 PM', '下午1:30:15', '0.9993', '.25', '23:59:59'].map(readTime)).toEqual([481, 1201, 810, 1439, 360, 1439])
+    expect(['8:01:60', '8:01:99', '下午1:30:75', '0.9997', '0.99999', '8:01:9'].map(readTime)).toEqual(Array(6).fill(undefined))
     const utf8 = new TextEncoder().encode('站名').buffer as ArrayBuffer
     expect(decodeFile(utf8)).toBe('站名')
     expect(decodeFile(new Uint8Array([0xaf, 0xb8, 0xa6, 0x57]).buffer)).toBe('站名')

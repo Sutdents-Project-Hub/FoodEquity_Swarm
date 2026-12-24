@@ -1,6 +1,7 @@
 import type { Point } from './model'
 import { area, cityShare, limits, nameKey, newPlace } from './own-day'
 import type { Place, Setup } from './own-day'
+import { readNumber } from './numbers'
 import { neighbourhoods } from './world'
 
 export const columns = ['name', 'neighbourhood', 'lat', 'lng', 'meals', 'opens', 'closes', 'low_income_percent'] as const
@@ -59,8 +60,12 @@ export function readTable(text: string) {
 /** Minutes after midnight from "8:30", "8:30 PM", "0830", "9", "下午1點半" or a spreadsheet's fraction of a day. */
 export function readTime(text: string) {
   const value = text.normalize('NFKC').toLowerCase().replace(/[\s.](?!\d)|\s/gu, '').replace(/[點点時时]/u, ':').replace(/:半$/u, ':30').replace(/分$/u, '')
-  if (/^0?\.\d+$/u.test(value)) return Math.round(Number(value) * 1440)
-  const parts = /^(上午|下午)?(\d{1,2}?)(?::?(\d{2}))?(?::\d{2})?:?(am|pm)?$/u.exec(value)
+  if (/^0?\.\d+$/u.test(value)) {
+    const minute = Math.round(Number(value) * 1440)
+    // The last seconds of a day would round to midnight on the next one.
+    return minute < 1440 ? minute : undefined
+  }
+  const parts = /^(上午|下午)?(\d{1,2}?)(?::?(\d{2}))?(?::[0-5]\d)?:?(am|pm)?$/u.exec(value)
   if (!parts || parts[1] && parts[4]) return undefined
   const half = parts[1] === '上午' ? 'am' : parts[1] === '下午' ? 'pm' : parts[4]
   const [hour, minutes] = [Number(parts[2]), Number(parts[3] ?? 0)]
@@ -122,9 +127,9 @@ export function importSites(text: string, setup: Setup, locate: (point: Point) =
     const fail = (column: Column, code: Problem['code'], more?: Partial<Problem>) => {
       found.push({ line, column, code, value: read(column), name: given, ...more })
     }
-    const number = (column: Column, max: number, step: RegExp) => {
-      const value = read(column).normalize('NFKC').replace(/[\s,%]/gu, '')
-      return step.test(value) && Number(value) <= max ? Number(value) : undefined
+    const number = (text: string, max: number, decimals?: boolean) => {
+      const value = readNumber(text, decimals)
+      return value !== undefined && value <= max ? value : undefined
     }
 
     if (!given) fail('name', 'empty')
@@ -132,9 +137,9 @@ export function importSites(text: string, setup: Setup, locate: (point: Point) =
     else if (seen.has(nameKey(given))) fail('name', 'repeated', { value: String(seen.get(nameKey(given))) })
     seen.set(nameKey(given), seen.get(nameKey(given)) ?? line)
 
-    const meals = number('meals', limits.siteMeals, /^\d+(?:\.0+)?$/u)
+    const meals = number(read('meals'), limits.siteMeals)
     if (meals === undefined) fail('meals', read('meals') ? 'number' : 'empty')
-    const share = read('low_income_percent') ? number('low_income_percent', 100, /^\d+(?:\.\d+)?$/u) : before?.lowIncome ?? null
+    const share = read('low_income_percent') ? number(read('low_income_percent').replace(/[%％]$/u, ''), 100, true) : before?.lowIncome ?? null
     if (share === undefined) fail('low_income_percent', 'percent')
     const [opens, closes] = (['opens', 'closes'] as const).map(column => {
       if (!read(column)) return before?.[column] ?? (column === 'opens' ? 540 : 720)

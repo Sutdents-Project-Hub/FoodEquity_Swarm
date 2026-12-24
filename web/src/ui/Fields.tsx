@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { readNumber } from '../engine/numbers'
 
 type FieldProps = { id: string; label: string; hideLabel?: boolean; error?: string; note?: ReactNode; className?: string }
 
@@ -38,9 +39,8 @@ export function NumberField({ value, onChange, min = 0, max, decimals = false, r
       value={draft ?? (value === null ? '' : String(value))} onFocus={event => event.currentTarget.select()}
       onChange={event => {
         const text = event.currentTarget.value
-        const plain = text.normalize('NFKC').replace(/[\s,]/gu, '')
-        const number = (decimals ? /^\d*\.?\d+$|^\d+\.$/u : /^\d+$/u).test(plain) ? Number(plain) : NaN
-        const next = number >= min && number <= max ? number : null
+        const number = readNumber(text, decimals)
+        const next = number !== undefined && number >= min && number <= max ? number : null
         setDraft(text)
         setSent(next)
         onChange(next)
