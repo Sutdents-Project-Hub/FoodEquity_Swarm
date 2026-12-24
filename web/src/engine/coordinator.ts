@@ -321,11 +321,19 @@ export function dispatch(state: DayState, input: unknown): DayState {
     const { world } = snapshot
     if (command.type === 'disrupt') {
       try {
-        const changed = applyChange(snapshot, command.change)
-        const positioned = snapshotAtCurrentPositions(copy, changed.effects)
+        // The clock and the change go in together. A report that does not fit leaves the day exactly as it was.
+        const at = command.at ?? world.now
+        if (at < world.now) throw new Error('A report cannot be earlier than the clock.')
+        const clocked = { ...copy, snapshot: { ...snapshot, world: { ...world, now: at } } }
+        const changed = applyChange(clocked.snapshot, command.change)
+        const positioned = snapshotAtCurrentPositions(clocked, changed.effects)
         // Replanning starts from the rule on the road or under review. A limit counts once a person approved it.
         if (!copy.approved && copy.proposal) {
           copy.adopted = { ...copy.proposal.plan.options, dailyBudget: copy.adopted?.dailyBudget }
+        }
+        if (at > world.now) {
+          copy.snapshot = clocked.snapshot
+          emit(`clock-${world.day}`, 'Coordinator', 'time-advanced', 'done', { from: world.now, to: at })
         }
         suspend(copy, emit, 'A disruption changed the operating conditions.', {
           ...positioned, world: changed.world, effects: changed.effects,

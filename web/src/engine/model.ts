@@ -64,7 +64,8 @@ export const effectSchema = z.object({ change: disruptionSchema, at: minute }).s
 export const optionsDefault = { policy: 'equal', routing: 'swarm', welfareWeight: 2.4 } as const
 
 export const commandSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('disrupt'), change: disruptionSchema }).strict(),
+  /** `at` is when it happened. The clock and the change move together, or not at all. */
+  z.object({ type: z.literal('disrupt'), change: disruptionSchema, at: minute.optional() }).strict(),
   z.object({ type: z.literal('plan'), options: optionsSchema }).strict(),
   z.object({ type: z.literal('approve'), taskId: id }).strict(),
   z.object({ type: z.literal('advance'), minutes: minute.min(1) }).strict(),

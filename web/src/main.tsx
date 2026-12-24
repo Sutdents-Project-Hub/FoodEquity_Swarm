@@ -300,11 +300,9 @@ function App() {
     return true
   }
 
-  async function report(change: Disruption, at?: number) {
+  function report(change: Disruption, at?: number) {
     setReviewEdits(undefined)
-    const wait = at === undefined || !state ? 0 : at - state.snapshot.world.now
-    if (wait > 0 && !await act({ type: 'advance', minutes: wait })) return false
-    return act({ type: 'disrupt', change })
+    return act({ type: 'disrupt', change, ...(at !== undefined && state && at > state.snapshot.world.now ? { at } : {}) })
   }
 
   function replan(options = reviewSettings) {

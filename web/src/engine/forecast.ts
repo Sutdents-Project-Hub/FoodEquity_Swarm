@@ -32,7 +32,11 @@ export type Timeline = { day: DayState; previous?: DayState; struck?: DayState }
 export function step({ day, previous, struck }: Timeline, command: unknown): Timeline {
   const next = dispatch(day, command)
   const outcome = next.events.at(-1)?.type
-  if (outcome === 'disruption-applied') return { day: next, previous: day, struck: next }
+  if (outcome === 'disruption-applied') {
+    // A report for a later minute moved the clock first, and the day before it is the day at that minute.
+    const minutes = next.snapshot.world.now - day.snapshot.world.now
+    return { day: next, previous: minutes ? dispatch(day, { type: 'advance', minutes }) : day, struck: next }
+  }
   return outcome === 'day-started' ? { day: next } : { day: next, previous, struck }
 }
 
