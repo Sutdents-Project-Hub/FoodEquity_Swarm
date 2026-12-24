@@ -1,0 +1,98 @@
+[
+  {
+    "seed": 71,
+    "sites": 3,
+    "objective": "Maximum on-time meals, lowest simulated cost on a tie",
+    "optimum": {
+      "meals": 278,
+      "cost": 161.4635922782776
+    },
+    "results": [
+      {
+        "routing": "fixed",
+        "meals": 278,
+        "cost": 161.753195898019,
+        "mealGap": 0,
+        "costGapAtSameMeals": 0.28960361974139914
+      },
+      {
+        "routing": "central",
+        "meals": 278,
+        "cost": 161.4635922782776,
+        "mealGap": 0,
+        "costGapAtSameMeals": 0
+      },
+      {
+        "routing": "swarm",
+        "meals": 278,
+        "cost": 161.753195898019,
+        "mealGap": 0,
+        "costGapAtSameMeals": 0.28960361974139914
+      }
+    ]
+  },
+  {
+    "seed": 91,
+    "sites": 5,
+    "objective": "Maximum on-time meals, lowest simulated cost on a tie",
+    "optimum": {
+      "meals": 315,
+      "cost": 121.44365635547075
+    },
+    "results": [
+      {
+        "routing": "fixed",
+        "meals": 275,
+        "cost": 179.69540277944205,
+        "mealGap": 40,
+        "costGapAtSameMeals": null
+      },
+      {
+        "routing": "central",
+        "meals": 315,
+        "cost": 165.50399789183453,
+        "mealGap": 0,
+        "costGapAtSameMeals": 44.06034153636378
+      },
+      {
+        "routing": "swarm",
+        "meals": 315,
+        "cost": 170.0023682924208,
+        "mealGap": 0,
+        "costGapAtSameMeals": 48.55871193695006
+      }
+    ]
+  },
+  {
+    "seed": 117,
+    "sites": 7,
+    "objective": "Maximum on-time meals, lowest simulated cost on a tie",
+    "optimum": {
+      "meals": 315,
+      "cost": 121.44365635547075
+    },
+    "results": [
+      {
+        "routing": "fixed",
+        "meals": 273,
+        "cost": 179.69540277944205,
+        "mealGap": 42,
+        "costGapAtSameMeals": null
+      },
+      {
+        "routing": "central",
+        "meals": 285,
+        "cost": 170.0023682924208,
+        "mealGap": 30,
+        "costGapAtSameMeals": null
+      },
+      {
+        "routing": "swarm",
+        "meals": 315,
+        "cost": 258.0099859957104,
+        "mealGap": 0,
+        "costGapAtSameMeals": 136.56632964023964
+      }
+    ]
+  }
+]

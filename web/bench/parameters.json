@@ -1,0 +1,122 @@
+{
+  "protocol": 2,
+  "recordedOn": "2026-12-24",
+  "firstSeed": 20261224,
+  "days": 200,
+  "bootstrapSeed": 529551,
+  "bootstrapReplicates": 1000,
+  "workers": 4,
+  "policyOrder": [
+    "equal",
+    "low-income",
+    "welfare"
+  ],
+  "routingOrder": [
+    "fixed",
+    "central",
+    "swarm"
+  ],
+  "backup": [
+    false,
+    true
+  ],
+  "disruptionCount": [
+    1,
+    2
+  ],
+  "disruptionSeedXor": 47500341,
+  "disruptions": {
+    "delayMinutes": [
+      25,
+      125
+    ],
+    "addedPeople": [
+      30,
+      125
+    ],
+    "closureMinutes": [
+      85,
+      235
+    ],
+    "donatedMeals": [
+      100,
+      240
+    ],
+    "donationReadyIn": [
+      20,
+      75
+    ],
+    "donationUsableFor": [
+      105,
+      200
+    ],
+    "breakdown": "out-for-day"
+  },
+  "smallCases": [
+    {
+      "seed": 71,
+      "sites": 3
+    },
+    {
+      "seed": 91,
+      "sites": 5
+    },
+    {
+      "seed": 117,
+      "sites": 7
+    }
+  ],
+  "world": {
+    "defaultSeed": 20261224,
+    "start": 480,
+    "end": 840,
+    "speedKph": 26,
+    "detour": 1.28,
+    "loading": 5,
+    "service": 4,
+    "rescueKm": 1.2,
+    "routingBudget": 950,
+    "welfareWeight": 2.4,
+    "depot": [
+      -79.407,
+      43.704
+    ],
+    "siteCount": 24,
+    "demandPerPopulation": 0.005,
+    "siteOpening": 510,
+    "siteOpeningSpread": 50,
+    "siteWindowMinimum": 175,
+    "siteWindowSpread": 55,
+    "morningLoadAt": 500,
+    "vans": [
+      350,
+      360,
+      340,
+      365
+    ],
+    "backupCapacity": 270,
+    "backupFixedCost": 42,
+    "batches": [
+      {
+        "meals": 420,
+        "readyAt": 480,
+        "useBy": 600
+      },
+      {
+        "meals": 430,
+        "readyAt": 480,
+        "useBy": 645
+      },
+      {
+        "meals": 440,
+        "readyAt": 495,
+        "useBy": 735
+      },
+      {
+        "meals": 540,
+        "readyAt": 515,
+        "useBy": 800
+      }
+    ]
+  }
+}

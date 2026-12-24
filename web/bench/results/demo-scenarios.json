@@ -1,0 +1,447 @@
+[
+  {
+    "name": "normal",
+    "seed": 20261224,
+    "unit": "CAD",
+    "results": [
+      {
+        "policy": "equal",
+        "routing": "fixed",
+        "onTime": 1840,
+        "unmet": 310,
+        "cost": 704.822953223822
+      },
+      {
+        "policy": "equal",
+        "routing": "central",
+        "onTime": 1914,
+        "unmet": 236,
+        "cost": 833.2748387441883
+      },
+      {
+        "policy": "equal",
+        "routing": "swarm",
+        "onTime": 1850,
+        "unmet": 300,
+        "cost": 785.8186587480793
+      },
+      {
+        "policy": "low-income",
+        "routing": "fixed",
+        "onTime": 1828,
+        "unmet": 322,
+        "cost": 727.540311869959
+      },
+      {
+        "policy": "low-income",
+        "routing": "central",
+        "onTime": 1914,
+        "unmet": 236,
+        "cost": 798.1706238598445
+      },
+      {
+        "policy": "low-income",
+        "routing": "swarm",
+        "onTime": 1914,
+        "unmet": 236,
+        "cost": 840.2696589279169
+      },
+      {
+        "policy": "welfare",
+        "routing": "fixed",
+        "onTime": 1792,
+        "unmet": 358,
+        "cost": 807.0958726813842
+      },
+      {
+        "policy": "welfare",
+        "routing": "central",
+        "onTime": 1914,
+        "unmet": 236,
+        "cost": 832.1713371557231
+      },
+      {
+        "policy": "welfare",
+        "routing": "swarm",
+        "onTime": 1910,
+        "unmet": 240,
+        "cost": 859.747967742875
+      }
+    ]
+  },
+  {
+    "name": "van-2-breakdown",
+    "change": {
+      "type": "breakdown",
+      "vanId": "van-2"
+    },
+    "seed": 20261224,
+    "unit": "CAD",
+    "results": [
+      {
+        "policy": "equal",
+        "routing": "fixed",
+        "onTime": 1273,
+        "unmet": 877,
+        "cost": 579.2124713323548
+      },
+      {
+        "policy": "equal",
+        "routing": "central",
+        "onTime": 1843,
+        "unmet": 307,
+        "cost": 630.0873228445796
+      },
+      {
+        "policy": "equal",
+        "routing": "swarm",
+        "onTime": 1728,
+        "unmet": 422,
+        "cost": 626.09209035008
+      },
+      {
+        "policy": "low-income",
+        "routing": "fixed",
+        "onTime": 1252,
+        "unmet": 898,
+        "cost": 579.2124713323548
+      },
+      {
+        "policy": "low-income",
+        "routing": "central",
+        "onTime": 1766,
+        "unmet": 384,
+        "cost": 594.8715132631877
+      },
+      {
+        "policy": "low-income",
+        "routing": "swarm",
+        "onTime": 1564,
+        "unmet": 586,
+        "cost": 643.4268664281271
+      },
+      {
+        "policy": "welfare",
+        "routing": "fixed",
+        "onTime": 1235,
+        "unmet": 915,
+        "cost": 640.562576230926
+      },
+      {
+        "policy": "welfare",
+        "routing": "central",
+        "onTime": 1725,
+        "unmet": 425,
+        "cost": 598.0066050771983
+      },
+      {
+        "policy": "welfare",
+        "routing": "swarm",
+        "onTime": 1718,
+        "unmet": 432,
+        "cost": 625.4427529455453
+      }
+    ]
+  },
+  {
+    "name": "van-3-delay-90",
+    "change": {
+      "type": "delay",
+      "vanId": "van-3",
+      "minutes": 90
+    },
+    "seed": 20261224,
+    "unit": "CAD",
+    "results": [
+      {
+        "policy": "equal",
+        "routing": "fixed",
+        "onTime": 1751,
+        "unmet": 399,
+        "cost": 609.7049761607392
+      },
+      {
+        "policy": "equal",
+        "routing": "central",
+        "onTime": 1839,
+        "unmet": 311,
+        "cost": 784.1047457378374
+      },
+      {
+        "policy": "equal",
+        "routing": "swarm",
+        "onTime": 1914,
+        "unmet": 236,
+        "cost": 734.8128117096942
+      },
+      {
+        "policy": "low-income",
+        "routing": "fixed",
+        "onTime": 1739,
+        "unmet": 411,
+        "cost": 632.4223348068763
+      },
+      {
+        "policy": "low-income",
+        "routing": "central",
+        "onTime": 1914,
+        "unmet": 236,
+        "cost": 735.6821074358511
+      },
+      {
+        "policy": "low-income",
+        "routing": "swarm",
+        "onTime": 1914,
+        "unmet": 236,
+        "cost": 792.8305532724632
+      },
+      {
+        "policy": "welfare",
+        "routing": "fixed",
+        "onTime": 1718,
+        "unmet": 432,
+        "cost": 711.9778956183014
+      },
+      {
+        "policy": "welfare",
+        "routing": "central",
+        "onTime": 1914,
+        "unmet": 236,
+        "cost": 734.5359381525207
+      },
+      {
+        "policy": "welfare",
+        "routing": "swarm",
+        "onTime": 1914,
+        "unmet": 236,
+        "cost": 787.7129067040817
+      }
+    ]
+  },
+  {
+    "name": "site-3-surge",
+    "change": {
+      "type": "surge",
+      "siteId": "site-3",
+      "added": 65
+    },
+    "seed": 20261224,
+    "unit": "CAD",
+    "results": [
+      {
+        "policy": "equal",
+        "routing": "fixed",
+        "onTime": 1914,
+        "unmet": 301,
+        "cost": 729.9785554205293
+      },
+      {
+        "policy": "equal",
+        "routing": "central",
+        "onTime": 1914,
+        "unmet": 301,
+        "cost": 880.9560450697052
+      },
+      {
+        "policy": "equal",
+        "routing": "swarm",
+        "onTime": 1876,
+        "unmet": 339,
+        "cost": 760.8433685090065
+      },
+      {
+        "policy": "low-income",
+        "routing": "fixed",
+        "onTime": 1907,
+        "unmet": 308,
+        "cost": 729.9785554205293
+      },
+      {
+        "policy": "low-income",
+        "routing": "central",
+        "onTime": 1914,
+        "unmet": 301,
+        "cost": 816.5655267277377
+      },
+      {
+        "policy": "low-income",
+        "routing": "swarm",
+        "onTime": 1914,
+        "unmet": 301,
+        "cost": 823.3057923805234
+      },
+      {
+        "policy": "welfare",
+        "routing": "fixed",
+        "onTime": 1846,
+        "unmet": 369,
+        "cost": 807.0958726813842
+      },
+      {
+        "policy": "welfare",
+        "routing": "central",
+        "onTime": 1893,
+        "unmet": 322,
+        "cost": 848.4250508487024
+      },
+      {
+        "policy": "welfare",
+        "routing": "swarm",
+        "onTime": 1914,
+        "unmet": 301,
+        "cost": 868.1844234736251
+      }
+    ]
+  },
+  {
+    "name": "site-16-road-closure",
+    "change": {
+      "type": "closure",
+      "siteId": "site-16",
+      "minutes": 180
+    },
+    "seed": 20261224,
+    "unit": "CAD",
+    "results": [
+      {
+        "policy": "equal",
+        "routing": "fixed",
+        "onTime": 1723,
+        "unmet": 427,
+        "cost": 646.2049761607392
+      },
+      {
+        "policy": "equal",
+        "routing": "central",
+        "onTime": 1914,
+        "unmet": 236,
+        "cost": 747.2701420473186
+      },
+      {
+        "policy": "equal",
+        "routing": "swarm",
+        "onTime": 1850,
+        "unmet": 300,
+        "cost": 797.485325414746
+      },
+      {
+        "policy": "low-income",
+        "routing": "fixed",
+        "onTime": 1739,
+        "unmet": 411,
+        "cost": 668.9223348068763
+      },
+      {
+        "policy": "low-income",
+        "routing": "central",
+        "onTime": 1914,
+        "unmet": 236,
+        "cost": 827.7152732138691
+      },
+      {
+        "policy": "low-income",
+        "routing": "swarm",
+        "onTime": 1914,
+        "unmet": 236,
+        "cost": 827.771102554324
+      },
+      {
+        "policy": "welfare",
+        "routing": "fixed",
+        "onTime": 1711,
+        "unmet": 439,
+        "cost": 748.4778956183014
+      },
+      {
+        "policy": "welfare",
+        "routing": "central",
+        "onTime": 1874,
+        "unmet": 276,
+        "cost": 827.3733750850312
+      },
+      {
+        "policy": "welfare",
+        "routing": "swarm",
+        "onTime": 1903,
+        "unmet": 247,
+        "cost": 847.2384826108859
+      }
+    ]
+  },
+  {
+    "name": "donation",
+    "change": {
+      "type": "donation",
+      "meals": 150,
+      "readyIn": 50,
+      "usableFor": 170
+    },
+    "seed": 20261224,
+    "unit": "CAD",
+    "results": [
+      {
+        "policy": "equal",
+        "routing": "fixed",
+        "onTime": 1794,
+        "unmet": 356,
+        "cost": 695.9475041723592
+      },
+      {
+        "policy": "equal",
+        "routing": "central",
+        "onTime": 2019,
+        "unmet": 131,
+        "cost": 764.9274148093579
+      },
+      {
+        "policy": "equal",
+        "routing": "swarm",
+        "onTime": 2058,
+        "unmet": 92,
+        "cost": 778.9049773595416
+      },
+      {
+        "policy": "low-income",
+        "routing": "fixed",
+        "onTime": 1939,
+        "unmet": 211,
+        "cost": 715.2482104589884
+      },
+      {
+        "policy": "low-income",
+        "routing": "central",
+        "onTime": 1968,
+        "unmet": 182,
+        "cost": 748.9041660874565
+      },
+      {
+        "policy": "low-income",
+        "routing": "swarm",
+        "onTime": 2003,
+        "unmet": 147,
+        "cost": 735.5200759385416
+      },
+      {
+        "policy": "welfare",
+        "routing": "fixed",
+        "onTime": 1763,
+        "unmet": 387,
+        "cost": 807.0958726813842
+      },
+      {
+        "policy": "welfare",
+        "routing": "central",
+        "onTime": 2046,
+        "unmet": 104,
+        "cost": 803.9730626011268
+      },
+      {
+        "policy": "welfare",
+        "routing": "swarm",
+        "onTime": 1971,
+        "unmet": 179,
+        "cost": 794.9305070993727
+      }
+    ]
+  }
+]
