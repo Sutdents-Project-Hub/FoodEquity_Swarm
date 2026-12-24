@@ -14,13 +14,14 @@ function createClock(minute: number | undefined) {
 
 export const stillClock: Clock = { get: () => undefined, subscribe: () => () => {} }
 
-/** Plays one run of a plan and stops on the finished forecast. A new plan starts out finished. */
-export function usePlayback(plan: unknown, from: number, until: number, autoplay: boolean) {
+/** Plays one run of a plan and stops on the finished forecast. A new plan starts out finished. `still` ends any run at once. */
+export function usePlayback(plan: unknown, from: number, until: number, autoplay: boolean, still: boolean) {
   const [clock] = useState(() => createClock(autoplay ? from : undefined))
   const [run, setRun] = useState<{ plan: unknown; status: 'playing' | 'paused' | 'ended' }>(
     () => ({ plan, status: autoplay ? 'playing' : 'ended' }))
   const [speed, setSpeed] = useState(1)
-  const status = run.plan === plan ? run.status : 'ended'
+  if (still && run.status !== 'ended') setRun({ plan, status: 'ended' })
+  const status = run.plan === plan && !still ? run.status : 'ended'
 
   useEffect(() => { if (status === 'ended') clock.set(undefined) }, [clock, status])
 
@@ -38,6 +39,5 @@ export function usePlayback(plan: unknown, from: number, until: number, autoplay
   }, [clock, from, plan, speed, status, until])
 
   return { clock, status, speed, setSpeed,
-    finish: () => setRun({ plan, status: 'ended' }),
     toggle: () => setRun({ plan, status: status === 'playing' ? 'paused' : 'playing' }) }
 }

@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { comparePolicies, createDay, dispatch, restoreSession } from './coordinator'
+import { comparePolicies, createDay } from './coordinator'
 import type { DayState } from './coordinator'
-import { forecastDay, reviewOptions } from './forecast'
-import type { Forecast } from './forecast'
+import { forecastDay, replay, reviewOptions, step } from './forecast'
+import type { Forecast, Timeline } from './forecast'
 import { optionsSchema } from './model'
 import type { Options } from './model'
 
@@ -18,12 +18,11 @@ export type WorkerResponse =
   | { type: 'error'; message: string }
 export type { Forecast }
 
-let state: DayState | undefined
-let previous: DayState | undefined
+let timeline: Timeline | undefined
 
 const send = (message: WorkerResponse) => self.postMessage(message)
-const publish = (day: DayState, notice?: string) =>
-  send({ type: 'state', state: day, notice, forecast: forecastDay(day, previous), settings: reviewOptions(day) })
+const publish = (current: Timeline, notice?: string) =>
+  send({ type: 'state', state: current.day, notice, forecast: forecastDay(current), settings: reviewOptions(current.day) })
 
 self.addEventListener('message', (event: MessageEvent<unknown>) => {
   try {
@@ -31,26 +30,21 @@ self.addEventListener('message', (event: MessageEvent<unknown>) => {
     if (request.type === 'initialize') {
       let notice: string | undefined
       try {
-        state = request.session ? restoreSession(request.session) : createDay()
+        timeline = request.session ? replay(request.session) : { day: createDay() }
       } catch {
-        state = createDay()
+        timeline = { day: createDay() }
         notice = 'The saved day was invalid. A new simulation was started.'
       }
-      const latest = state.commands.findLastIndex(command => command.type === 'disrupt')
-      previous = latest >= 0 && state.snapshot.effects.length
-        ? restoreSession({ format: 1, world: state.initialWorld, commands: state.commands.slice(0, latest) }) : undefined
-      publish(state, notice)
-    } else if (!state) {
+      publish(timeline, notice)
+    } else if (!timeline) {
       send({ type: 'error', message: 'The simulator has not started.' })
     } else if (request.type === 'command') {
-      const earlier = state
-      state = dispatch(state, request.command)
-      if (state.events.at(-1)?.type === 'disruption-applied') previous = earlier
-      publish(state)
+      timeline = step(timeline, request.command)
+      publish(timeline)
     } else {
       const { routing, welfareWeight, dailyBudget } = request.options
       // Compare what the caller asked for. A limit left over from the last review must not carry in unseen.
-      const day = { ...state, options: { ...state.options, dailyBudget } }
+      const day = { ...timeline.day, options: { ...timeline.day.options, dailyBudget } }
       send({ type: 'comparison', entries: comparePolicies(day, routing, welfareWeight, dailyBudget) })
     }
   } catch {

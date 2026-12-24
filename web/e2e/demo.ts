@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test'
 import summary from '../bench/results/summary.json' with { type: 'json' }
 import { createDay, dispatch, nextStop } from '../src/engine/coordinator'
-import type { DayState } from '../src/engine/coordinator'
-import { forecastDay, reviewOptions } from '../src/engine/forecast'
+import type { Command, DayState } from '../src/engine/coordinator'
+import { forecastDay, reviewOptions, step } from '../src/engine/forecast'
 import { outstanding, total } from '../src/engine/model'
 import type { Plan, Policy, Routing } from '../src/engine/model'
 import { parameters } from '../src/engine/parameters'
@@ -16,8 +16,9 @@ const waitingAt = (plan: Plan, siteId: string) => {
 const waiting = (plan: Plan) => plan.unmet.reduce((sum, entry) => sum + entry.lowIncome + entry.other, 0)
 
 const morning = createDay()
-const broken = dispatch(morning, { type: 'disrupt', change: { type: 'breakdown', vanId: 'van-2' } })
-const { before, unchanged } = forecastDay(broken, morning)
+const setback = step({ day: morning }, { type: 'disrupt', change: { type: 'breakdown', vanId: 'van-2' } })
+const broken = setback.day
+const { before, unchanged } = forecastDay(setback)
 const reviewed = dispatch(broken, { type: 'plan', options: reviewOptions(broken) })
 const [first, revised] = reviewed.reviewTrace!.plans
 const { sites } = morning.snapshot.world
@@ -30,6 +31,7 @@ const approved = dispatch(reviewed, { type: 'approve', taskId: reviewed.reviewTr
 const openingStop = approved.snapshot.world.vans.map(van => nextStop(approved, van.id))
   .filter(stop => stop !== undefined).sort((a, b) => a.arrive - b.arrive)[0]
 const limit = reviewOptions(broken).dailyBudget!
+const inForce = { onTime: count(revised.metrics.onTime), waiting: count(waiting(revised)), cost: count(revised.metrics.cost, 2), limit: count(limit, 2) }
 
 export const demo = {
   requested: count(requested),
@@ -47,9 +49,53 @@ export const demo = {
     extraWaiting: count(waiting(revised) - waiting(first)),
     raisedLimit: count(Math.ceil(first.metrics.cost * 100) / 100, 2),
   },
+  /** The approved plan after the setback, as drivers follow it. */
+  inForce,
   /** People waiting once the first van hands over only `delivered` of the meals planned for its first stop. */
   afterShortDelivery: (delivered: number) =>
     count(waiting(revised) + openingStop.portions.reduce((sum, portion) => sum + portion.meals, 0) - delivered),
+}
+
+const run = (start: DayState, ...commands: Command[]) => commands.reduce(dispatch, start)
+const handOver = (day: DayState, vanId: string, meals?: number) => {
+  const stop = nextStop(day, vanId)!
+  const wait = stop.arrive - day.snapshot.world.now
+  return run(day, ...(wait > 0 ? [{ type: 'advance', minutes: wait } as const] : []),
+    { type: 'deliver', vanId, stopId: stop.id, meals: meals ?? stop.portions.reduce((sum, portion) => sum + portion.meals, 0) })
+}
+const outForTheDay = (vanId: string): Command => ({ type: 'disrupt', change: { type: 'breakdown', vanId } })
+const closeAt = (day: DayState): Command => ({ type: 'advance', minutes: parameters.end - day.snapshot.world.now })
+const noLimit: Command = { type: 'plan', options: { ...reviewOptions(broken), dailyBudget: undefined } }
+const saved = (day: DayState) => ({ format: 1, world: day.initialWorld, commands: day.commands })
+
+const returned = run(approved, { type: 'plan', options: { ...reviewOptions(broken), policy: 'equal', dailyBudget: 0 } })
+const noVans = run(broken, ...['van-1', 'van-3', 'van-4'].map(outForTheDay), noLimit)
+const openingVan = approved.snapshot.world.vans.map(van => ({ id: van.id, stop: nextStop(approved, van.id) }))
+  .find(({ stop }) => stop?.id === openingStop.id)!.id
+const short = handOver(approved, openingVan, 98)
+const closed = run(short, closeAt(short))
+const calm = run(morning, noLimit)
+let lateVans = run(calm, { type: 'approve', taskId: calm.reviewTrace!.taskId })
+const startedAll = lateVans
+while (nextStop(lateVans, 'van-4')) lateVans = handOver(lateVans, 'van-4')
+
+/** Saved days that take many steps to reach by hand. The page opens them like any saved day. */
+export const sessions = { returned: saved(returned), noVans: saved(noVans), closed: saved(closed), started: saved(startedAll), held: saved(lateVans) }
+export const closedDay = { delivered: count(98), missed: count(requested - 98) }
+export const openSession = async (page: Page, session: unknown, language = 'en') => {
+  await page.addInitScript(([session, language]) => {
+    if (sessionStorage.getItem('opened')) return
+    sessionStorage.setItem('opened', 'yes')
+    localStorage.setItem('foodequity-session-v1', session)
+    localStorage.setItem('foodequity-language', language)
+  }, [JSON.stringify(session), language])
+}
+
+/** Days on which a fifth van delivered more, the same or fewer meals on time, from the recorded 200 days. */
+export function fifthVanDays(rule: Policy, routing: Routing) {
+  const { comparison } = summary.backup.find(item => item.comparison.reference === `four-vans/${rule}/${routing}`)!
+  const [better, worse] = [comparison.referenceFewerMealsOn.length, comparison.comparisonFewerMealsOn.length]
+  return { better, same: summary.days - better - worse, worse }
 }
 
 /** What one site asks for on day two when nothing was delivered on day one. */

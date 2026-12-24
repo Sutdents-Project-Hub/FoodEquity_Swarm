@@ -67,7 +67,7 @@ function Rules({ summary, w }: { summary: ExperimentSummary; w: Words }) {
         <h3>{rule(policy)}</h3>
         <HundredDots waiting={Math.round(waiting * 100)} />
         <p><strong>{pct(waiting)}</strong> {t('of low-income need still waiting', '的低收入需求還在等')}</p>
-        <p className="rule-total">{t('', '每天準時送達 ')}<b>{n(metric.onTime.mean ?? 0, 1)}</b> {t('meals on time a day', '份')}
+        <p className="rule-total">{t('', '平均每天準時送達 ')}<b>{n(metric.onTime.mean ?? 0, 1)}</b> {t('meals on time on an average day', '份')}
           {policy !== 'equal' && total?.mean != null && <small>{clear(total)
             ? t(`${total.mean > 0 ? '+' : '−'}${n(Math.abs(total.mean), 1)} against “${rule('equal')}”`, `和「${rule('equal')}」相比 ${total.mean > 0 ? '+' : '−'}${n(Math.abs(total.mean), 1)}`)
             : t(`No clear difference from “${rule('equal')}”`, `和「${rule('equal')}」看不出差別`)}
@@ -111,8 +111,10 @@ function Methods({ summary, topic, policy, w }: { summary: ExperimentSummary; to
     const value = topic === 'reach' ? (metric.requested.mean ?? 0) - (metric.onTime.mean ?? 0) : band?.mean
     return { method, metric, extra, band, value }
   })
-  const between = (reference: Routing, rule = policy) =>
-    summary.routingComparisons.find(item => item.reference === key(rule, reference) && item.comparison === key(rule, 'swarm'))?.differences
+  const against = (reference: Routing, rule = policy) =>
+    summary.routingComparisons.find(item => item.reference === key(rule, reference) && item.comparison === key(rule, 'swarm'))
+  const between = (reference: Routing, rule = policy) => against(reference, rule)?.differences
+  const ahead = against('central')?.referenceFewerMealsOn.length ?? 0
   const measure = (reference: Routing) => {
     const differences = between(reference)
     // Everyone not reached on time is still waiting, so the two counts move by the same amount.
@@ -120,12 +122,12 @@ function Methods({ summary, topic, policy, w }: { summary: ExperimentSummary; to
   }
   const lag = policies.map(rule => between('central', rule)?.onTime)
   const behind = lag.every(band => clear(band) && (band?.mean ?? 0) < 0) ? lag.map(band => -(band?.mean ?? 0)) : undefined
-  const unit = { reach: t('People still waiting per day', '每天還在等餐的人數'), waste: t('Meals thrown away per day', '每天丟掉的餐'),
-    cost: t('Cost per on-time meal', '每份準時送達的成本'), backup: t('Extra on-time meals per day', '每天多送達的份數') }[topic]
+  const unit = { reach: t('People still waiting, daily average', '平均每天還在等餐的人數'), waste: t('Meals thrown away, daily average', '平均每天丟掉的餐'),
+    cost: t('Cost per on-time meal', '每份準時送達的成本'), backup: t('Extra on-time meals, daily average', '平均每天多送達的份數') }[topic]
   const tell = (method: Routing) => (amount: string, fewer: boolean): [string, string] => {
     const [less, more, measured, count] = {
-      reach: ['fewer people waiting a day than', 'more people waiting a day than', '每天等餐人數', '人'],
-      waste: ['fewer meals thrown away a day than', 'more meals thrown away a day than', '每天丟掉的餐', '份'],
+      reach: ['fewer people waiting on an average day than', 'more people waiting on an average day than', '平均每天等餐人數', '人'],
+      waste: ['fewer meals thrown away on an average day than', 'more meals thrown away on an average day than', '平均每天丟掉的餐', '份'],
       cost: ['cheaper per meal than', 'more per meal than', '每份成本', ''],
       backup: ['', '', '', ''],
     }[topic]
@@ -133,25 +135,29 @@ function Methods({ summary, topic, policy, w }: { summary: ExperimentSummary; to
       t(`${fewer ? less : more} ${routing(method).toLowerCase()}`, `${measured}，和${routing(method)}相比`)]
   }
   const team = rows.find(row => row.method === 'swarm')
-  const helped = rows.filter(row => row.method !== 'fixed' && row.extra).map(row => ({ method: row.method, days: summary.days - row.extra!.daysWithoutGain.length }))
+  const split = rows.filter(row => row.method !== 'fixed' && row.extra).map(({ method, extra }) => ({
+    label: routing(method), days: summary.days,
+    gained: extra!.comparison.referenceFewerMealsOn.length, lost: extra!.comparison.comparisonFewerMealsOn.length,
+  }))
   return <>
     <h3 className="lead-method">{topic === 'backup' ? t('A fifth van with van teamwork', '車隊協作再加一輛車') : routing('swarm')}</h3>
     {topic === 'backup' ? <div className="differences">
-      <div className="difference"><strong>+{one(team?.extra?.comparison.differences.onTime.mean ?? 0)}{t('', ' 份')}</strong><span>{t('extra meals on time a day', '每天多準時送達')}</span></div>
+      <div className="difference"><strong>+{one(team?.extra?.comparison.differences.onTime.mean ?? 0)}{t('', ' 份')}</strong><span>{t('extra meals on time on an average day', '平均每天多準時送達')}</span></div>
       <div className="difference"><strong>{cash(team?.extra?.extraCostPerExtraMeal.mean ?? 0)}</strong><span>{t(`for each extra meal, against ${cash(team?.metric.costPerOnTimeMeal.mean ?? 0)} for an average one`,
         `每多送一份的成本，平均一份是 ${cash(team?.metric.costPerOnTimeMeal.mean ?? 0)}`)}</span></div>
     </div> : <div className="differences">{(['fixed', 'central'] as const).map(method => <Difference key={method} w={w} band={measure(method)} format={format} tell={tell(method)}
       none={t(`No clear difference from ${routing(method).toLowerCase()}`, `和${routing(method)}看不出差別`)} />)}</div>}
     <p className="chart-title">{unit}</p>
     <Bars tone={topic} rows={rows.map(({ method, value }) => ({ label: routing(method), value, text: value == null ? '—' : format(value) }))} />
+    {topic === 'backup' && <><p className="chart-title">{t(`Days with a fifth van, out of ${n(summary.days)}`, `${n(summary.days)} 天中，多一輛車的結果`)}</p><DaySplit rows={split} w={w} /></>}
     <Caveats items={[
-      (topic === 'reach' || topic === 'waste') && t('Fixed morning routes hardly react: a van only adds a missed stop close to its last one. A real dispatcher would move more stops by phone, so the true gain would be smaller.',
-        '「固定早班路線」幾乎不應變，只會順路補送最後一站附近漏掉的站點。實際上調度員會打電話改派更多站點，所以真正的改善會比較小。'),
-      topic === 'reach' && behind && t(`Under every rule, central planning gets ${one(Math.min(...behind))} to ${one(Math.max(...behind))} more meals out on time a day than van teamwork.`,
-        `三種規則下，集中規劃每天都比車隊協作多準時送達 ${one(Math.min(...behind))} 到 ${one(Math.max(...behind))} 份。`),
+      (topic === 'reach' || topic === 'waste') && t('Fixed morning routes hardly react: a van only adds a missed stop close to its last one. A real dispatcher may move more stops by phone, which would make the gain smaller. We have not tested that.',
+        '「固定早班路線」幾乎不應變，只會順路補送最後一站附近漏掉的站點。真人調度可能會打電話改派更多站點，改善也許比較小，這點還沒有驗證。'),
+      topic === 'reach' && behind && t(`Averaged over ${n(summary.days)} days, central planning gets ${one(Math.min(...behind))} to ${one(Math.max(...behind))} more meals out on time a day than van teamwork, depending on the rule. On ${n(ahead)} of those days with this rule, van teamwork did better.`,
+        `${n(summary.days)} 天平均下來，集中規劃每天比車隊協作多準時送達 ${one(Math.min(...behind))} 到 ${one(Math.max(...behind))} 份（依規則而定）。目前這套規則下，有 ${n(ahead)} 天是車隊協作送得比較多。`),
       topic === 'cost' && t('Vehicle and driver time only. Food, warehouse and staff costs are not included.', '只算車輛和司機工時，不含食材、倉儲和人事費用。'),
-      topic === 'backup' && t(`It helped on ${helped.map(item => `${n(item.days)} of ${n(summary.days)} days with ${routing(item.method).toLowerCase()}`).join(' and ')}. On the other days it added nothing.`,
-        `${n(summary.days)} 天中，${helped.map(item => `${routing(item.method)}有 ${n(item.days)} 天`).join('、')}多送到餐，其餘日子沒有幫助。`),
+      topic === 'backup' && t('Better or worse means more or fewer meals on time that day. Worse days happen because the route search is not exhaustive.',
+        '變好或變差，看的是當天準時送達的份數。會變差，是因為路線搜尋沒有試過所有排法。'),
       topic === 'backup' && t('Fixed morning routes give the extra van no stops, so it adds nothing there by design.', '固定早班路線不會派站點給這輛車，所以本來就是 0。'),
     ]} />
     <details><summary>{t('Open the data', '查看資料表')}</summary>
@@ -165,6 +171,19 @@ function Methods({ summary, topic, policy, w }: { summary: ExperimentSummary; to
             : metric.lowIncomeCoverage.mean == null ? unavailable : pct(metric.lowIncomeCoverage.mean)])} />
     </details>
   </>
+}
+
+/** Days on which the change helped, did nothing or hurt, from the recorded paired days. */
+function DaySplit({ rows, w }: { rows: { label: string; gained: number; lost: number; days: number }[]; w: Words }) {
+  const { t, n } = w
+  return <dl className="day-split">{rows.map(({ label, gained, lost, days }) => {
+    const parts = [['gained', gained, t(`${n(gained)} better`, `變好 ${n(gained)} 天`)], ['even', days - gained - lost, t(`${n(days - gained - lost)} no change`, `不變 ${n(days - gained - lost)} 天`)],
+      ['lost', lost, t(`${n(lost)} worse`, `變差 ${n(lost)} 天`)]] as const
+    return <div key={label}><dt>{label}</dt>
+      <dd className="split-bar" aria-hidden="true">{parts.map(([kind, count]) => <i key={kind} className={kind} style={{ width: `${count / days * 100}%` }} />)}</dd>
+      <dd>{parts.map(([kind, , text]) => <span key={kind}><i className={kind} />{text}</span>)}</dd>
+    </div>
+  })}</dl>
 }
 
 function BestPossible({ cases, w }: { cases: SmallCases; w: Words }) {
@@ -196,7 +215,7 @@ function Report({ evidence: { summary, cases }, w }: { evidence: Evidence; w: Wo
   const [policy, setPolicy] = useState<Policy>(demoRule.policy)
   const topics: Record<Topic, [string, string]> = {
     rules: [t('Fairness', '公平'), t('Who does each rule reach?', '每種規則照顧到誰？')],
-    reach: [t('Waiting', '等餐'), t('How many people still wait each day?', '每天還有多少人在等？')],
+    reach: [t('Waiting', '等餐'), t('How many people still wait on an average day?', '平均每天還有多少人在等？')],
     waste: [t('Waste', '浪費'), t('How much food is thrown away?', '會丟掉多少餐？')],
     cost: [t('Cost', '成本'), t('What does a meal cost to deliver?', '送一份餐要多少錢？')],
     backup: [t('Fifth van', '第五輛車'), t('Is a fifth van worth it?', '多一輛車划算嗎？')],

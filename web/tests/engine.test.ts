@@ -340,8 +340,11 @@ describe('replanning after multiple disruptions', () => {
         day = dispatch(day, { type: 'advance', minutes: 1 + Math.floor(rng() * 3) })
         day = dispatch(day, { type: 'disrupt', change })
         // The seeded transitions all occur while the original truck is still away and unavailable.
-        release = change.type === 'breakdown' && change.minutes === undefined ? Math.max(release, parameters.end)
-          : release < parameters.end && 'minutes' in change ? release + (change.minutes ?? 0) : release
+        const minutes = 'minutes' in change ? change.minutes : undefined
+        if (minutes === undefined) release = Math.max(release, parameters.end)
+        else if (release < parameters.end) release += minutes
+        // A repair time is the only thing that brings a van back once it was out for the day.
+        else if (change.type === 'breakdown') release = day.snapshot.world.now + minutes
         const projected = dispatch(day, { type: 'plan', options: settings }).proposal!.plan
         const m = projected.metrics
         expect(m.onTime + m.late + m.discarded + m.undelivered).toBe(m.stock)

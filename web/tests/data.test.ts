@@ -63,6 +63,16 @@ describe('figures quoted in the documents', () => {
       })
       expect(evaluation).toContain(`| ${name} | ${cells.join(' | ')} |`)
     }
+    for (const [policy, name] of [['equal', 'Equal shares'], ['low-income', 'Low-income areas first'], ['welfare', 'Weighted shares']]) {
+      for (const [routing, method] of [['central', 'central planning'], ['swarm', 'van teamwork']]) {
+        const { comparison } = summary.backup.find(entry => entry.comparison.reference === `four-vans/${policy}/${routing}`)!
+        const [better, worse] = [comparison.referenceFewerMealsOn.length, comparison.comparisonFewerMealsOn.length]
+        expect(evaluation).toContain(`| ${name}, ${method} | ${better} | ${summary.days - better - worse} | ${worse} |`)
+      }
+    }
+    const ahead = ['equal', 'low-income', 'welfare'].map(policy => summary.routingComparisons.find(entry =>
+      entry.reference === `four-vans/${policy}/central` && entry.comparison === `four-vans/${policy}/swarm`)!.referenceFewerMealsOn.length)
+    expect(evaluation).toContain(`van teamwork delivered more on ${ahead[0]}, ${ahead[1]} and ${ahead[2]} of the ${summary.days} days`)
     const cases = await loadSmallCases()
     for (const [routing, sentence] of [['swarm', 'van teamwork was GAPS meals short of the best'], ['central', 'Central planning was GAPS short']]) {
       const [first, second, third] = cases.map(({ results }) => results.find(entry => entry.routing === routing)!.mealGap)

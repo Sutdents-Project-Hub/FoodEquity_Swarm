@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { ArrowRight, Check, MapPin, Truck } from 'lucide-react'
 import type { DayState } from '../engine'
+import type { Forecast } from '../engine/worker'
 import type { Words } from './format'
 import { siteName } from './format'
 import { Boxes, Illustration, mealsPerBox, Plate } from './Illustrations'
 import Map from './Map'
-import { nextStop, plateData } from './plans'
+import { isHeld, nextStop, plateData } from './plans'
 
-export default function Drive({ state, vanId, w, busy, chooseVan, goReview, deliver }: {
-  state: DayState; vanId: string; w: Words; busy: boolean; chooseVan: (id: string) => void; goReview: () => void;
+export default function Drive({ state, forecast, vanId, w, busy, chooseVan, goReview, goToday, replanRest, deliver }: {
+  state: DayState; forecast: Forecast; vanId: string; w: Words; busy: boolean; chooseVan: (id: string) => void;
+  goReview: () => void; goToday: () => void; replanRest: () => void;
   deliver: (vanId: string, stop: NonNullable<ReturnType<typeof nextStop>>, meals: number) => void;
 }) {
   const { t, n, time, van } = w
@@ -22,11 +24,22 @@ export default function Drive({ state, vanId, w, busy, chooseVan, goReview, deli
   const last = state.snapshot.receipts.findLast(receipt => receipt.vanId === vanId)
   const lastSite = world.sites.find(item => item.id === last?.siteId)
   const lastCount = last?.portions.reduce((sum, portion) => sum + portion.meals, 0)
-  const reserved = stop?.portions.reduce((sum, portion) => sum + portion.meals, 0) ?? 0
+  const planned = stop?.portions.reduce((sum, portion) => sum + portion.meals, 0) ?? 0
+  const { meals: usable = 0, blocked } = forecast.handovers[vanId] ?? {}
+  const closed = forecast.stage === 'closed'
+  const held = isHeld(forecast.handovers[vanId])
+  const reserved = held || closed ? planned : usable
   const [edit, setEdit] = useState<{ key: string; value: string }>()
-  const options = world.vans.filter(item => nextStop(state, item.id))
+  const options = world.vans.filter(item => nextStop(state, item.id) && !isHeld(forecast.handovers[item.id]))
   const task = `${state.approved?.taskId}/${stop?.id}`
   const value = edit?.key === task ? edit.value : String(reserved)
+  const note = !stop || !site ? undefined
+    : blocked === 'day' ? t('The day is over, so this drop can no longer be confirmed.', '今天的送餐已結束，這一站不能再登記送達。')
+    : blocked === 'site' ? t(`This site closed at ${time(site.open[1])}, so the drop can no longer be confirmed.`, `這一站 ${time(site.open[1])} 已關閉，不能再登記送達。`)
+    : blocked === 'shift' ? t('The driver could not get back before the shift ends, so the drop can no longer be confirmed.', '司機來不及在下班前回倉，這一站不能再登記送達。')
+    : blocked === 'expiry' ? t('These meals are past their use-by time. Confirm 0 to move on.', '這批餐點已超過保存期限，請登記 0 份再前往下一站。')
+    : world.now > stop.arrive ? t('This drop is late. Confirming it means planning the remaining stops again.', '這一站晚了。登記後，其餘站點要重新規劃。')
+    : world.now < stop.arrive ? t('Confirming advances the simulation to arrival.', '確認後，模擬時間會快轉到抵達時刻。') : undefined
   return <>
     <header className="page-heading drive-heading"><div><h1 id="page-title" tabIndex={-1}>{vehicle ? van(vanId) : t('Delivery vans', '送餐車隊')}</h1>
       <p>{t('Check the next stop and confirm delivery.', '查看下一站，並登記實際送達的餐點。')}</p></div>
@@ -50,14 +63,18 @@ export default function Drive({ state, vanId, w, busy, chooseVan, goReview, deli
             deliver(vanId, stop, Number(value))
           }}><label>{t('Meals delivered', '實際送達份數')}
             <input type="number" min="0" max={reserved} required value={value}
-              onChange={event => setEdit({ key: task, value: event.currentTarget.value })} />
+              disabled={closed || held} onChange={event => setEdit({ key: task, value: event.currentTarget.value })} />
           </label>
-            <button type="submit" className="primary" disabled={busy}><Check size={19} />{t('Delivered', '確認送達')}</button>
+            <button type="submit" className="primary" disabled={busy || closed || held} aria-describedby={note ? 'drop-note' : undefined}><Check size={19} />{t('Delivered', '確認送達')}</button>
           </form>
-          {world.now < stop.arrive && <p className="arrival-note">{t('Confirming advances the simulation to arrival.', '確認後，模擬時間會快轉到抵達時刻。')}</p>}
+          {note && <p id="drop-note" className={closed || held ? 'arrival-note drop-closed' : 'arrival-note'}>{note}</p>}
+          {closed ? <button type="button" className="subtle drop-next" onClick={goToday}>{t('Back to Today', '回到今天')} <ArrowRight size={18} /></button>
+            : held && <button type="button" className="primary drop-next" disabled={busy} onClick={replanRest}>{t('Plan the rest again', '重新規劃其餘站點')} <ArrowRight size={18} /></button>}
         </> : <>
-          <h2 id="drive-title">{state.approved ? t('No more stops for this van', '這輛車目前沒有其他站點') : t('Waiting for dispatch approval', '等待送餐方案核准')}</h2>
-          {state.approved && options.length > 0 ? <button className="primary" onClick={() => chooseVan(options[0].id)}>
+          <h2 id="drive-title">{closed ? t('The day is over', '今天的送餐已結束') : state.approved ? t('No more stops for this van', '這輛車目前沒有其他站點')
+            : forecast.stage === 'lapsed' ? t('The rest of the day needs a new plan', '其餘站點要重新規劃') : t('Waiting for dispatch approval', '等待送餐方案核准')}</h2>
+          {closed ? <button className="primary" onClick={goToday}>{t('Back to Today', '回到今天')} <ArrowRight size={18} /></button>
+          : state.approved && options.length > 0 ? <button className="primary" onClick={() => chooseVan(options[0].id)}>
             {t(`Open ${van(options[0].id)}`, `查看${van(options[0].id)}`)} <ArrowRight size={18} />
           </button> : <button className="primary" onClick={goReview}>{t('Open review', '查看審查')} <ArrowRight size={18} /></button>}
         </>}

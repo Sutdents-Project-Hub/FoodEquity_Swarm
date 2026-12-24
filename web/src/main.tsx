@@ -41,7 +41,7 @@ function useSimulation(enabled: boolean, onExternal: () => void) {
   const bridge = useRef<((message: WorkerRequest) => Promise<WorkerResponse | undefined>) | undefined>(undefined)
   const [data, setData] = useState<{ state: DayState; forecast: Forecast; settings: Options }>()
   const [busy, setBusy] = useState(true)
-  const [error, setError] = useState<'save' | 'restore' | 'request' | 'start' | 'rejected' | 'conflict'>()
+  const [error, setError] = useState<'save' | 'restore' | 'request' | 'start' | 'rejected' | 'refused' | 'conflict'>()
   const [attempt, setAttempt] = useState(0)
   const [viewEpoch, setViewEpoch] = useState(0)
 
@@ -139,7 +139,7 @@ function useSimulation(enabled: boolean, onExternal: () => void) {
         }
         if (reply?.type === 'state') {
           setData(reply)
-          if (reply.state.events.at(-1)?.type === 'action-rejected') setError('rejected')
+          if (reply.state.events.at(-1)?.type === 'action-rejected') setError(reply.state.commands.at(-1)?.type === 'disrupt' ? 'refused' : 'rejected')
           else if (message.type === 'command' && reply.state.events.at(-1)?.type === 'day-started') clearView()
           save(reply.state)
         } else if (reply?.type === 'error') setError('request')
@@ -196,10 +196,11 @@ function App() {
   const resetReviewEdits = useCallback(() => setReviewEdits(undefined), [])
   const { data, error, busy, request, retry, viewEpoch } = useSimulation(simulationEnabled, resetReviewEdits)
   const state = data?.state
+  const closed = data?.forecast.stage === 'closed'
   const w = words(language)
   const { t } = w
   const reviewSettings: Options = reviewEdits ?? data?.settings ?? demoRule
-  const vanId = path.startsWith('/drive/') ? path.slice(7) : state ? nextVan(state) : 'van-1'
+  const vanId = path.startsWith('/drive/') ? path.slice(7) : data ? nextVan(data.state, data.forecast) : 'van-1'
   const page = path === '/drive' || path.startsWith('/drive/') ? '/drive' : path
   const known = sections.some(item => item.href === page)
 
@@ -244,13 +245,13 @@ function App() {
   }, [path])
 
   useEffect(() => {
-    if (page !== '/compare' || !state) return
+    if (page !== '/compare' || !state || closed) return
     let active = true
     void request({ type: 'compare', options: comparisonSettings }).then(response => {
       if (active && response?.type === 'comparison') setComparison({ state, options: comparisonSettings, entries: response.entries })
     })
     return () => { active = false }
-  }, [page, state, comparisonSettings, compareRetry, request])
+  }, [page, state, closed, comparisonSettings, compareRetry, request])
 
   function go(destination: string) {
     if (destination === path) return
@@ -264,6 +265,10 @@ function App() {
     return response?.type === 'state' && response.state.events.at(-1)?.type !== 'action-rejected'
   }
 
+  function closeDay() {
+    if (state) void act({ type: 'advance', minutes: dayEnd - state.snapshot.world.now }).then(done => { if (done) go('/') })
+  }
+
   function replan(options = reviewSettings) {
     setReviewEdits(undefined)
     return act({ type: 'plan', options })
@@ -275,6 +280,7 @@ function App() {
     restore: t('The saved day could not be opened. A fresh day is ready.', '無法讀取先前進度，已開啟新的一天。'),
     request: t('That change could not be completed. Try again.', '這項變更未能完成，請重試。'),
     start: t('The delivery day could not load.', '無法載入送餐安排。'),
+    refused: t('That report does not fit today, so nothing changed.', '這則回報在今天無法套用，方案沒有變動。'),
     rejected: t('That action is unavailable with the current plan. Check the route or request a review.', '目前的方案無法執行這項操作，請查看路線或重新審查。'),
   }
 
@@ -291,7 +297,7 @@ function App() {
       <aside className="shell-nav">
         <a href="/" className="brand" onClick={event => link(event, '/')}><Plate fill={.71} size={38} /><span>FoodEquity <strong>Swarm</strong></span></a>
         <nav aria-label={t('Main navigation', '主選單')}>{sections.map(({ href, icon: Icon, en, zh }) => {
-          const url = href === '/drive' && state ? `/drive/${nextVan(state)}` : href
+          const url = href === '/drive' && data ? `/drive/${nextVan(data.state, data.forecast)}` : href
           return <a key={href} href={url} aria-current={page === href ? 'page' : undefined} onClick={event => link(event, url)}>
             <Icon size={21} />{t(en, zh)}</a>
         })}</nav>
@@ -311,20 +317,21 @@ function App() {
             <button type="button" className="primary" onClick={retry}>{t('Try again', '重試')}</button></section>
           : page === '/' ? <Today state={state} forecast={data.forecast} w={w} busy={busy} reduced={reduced}
             onDisrupt={change => { setReviewEdits(undefined); return act({ type: 'disrupt', change }) }}
-            onReplan={() => replan()} onDrive={id => go(`/drive/${id}`)} onCompare={() => go('/compare')} onReview={() => go('/review')}
-            onClose={() => void act({ type: 'advance', minutes: dayEnd - state.snapshot.world.now })} onNext={() => void act({ type: 'next-day' })} />
-          : page === '/compare' ? <Compare state={state} w={w} busy={busy}
+            onReplan={() => replan()} onReplanRest={() => { go('/review'); void replan() }} onDrive={id => go(`/drive/${id}`)} onCompare={() => go('/compare')} onReview={() => go('/review')}
+            onClose={closeDay} onNext={() => void act({ type: 'next-day' })} />
+          : page === '/compare' ? <Compare state={state} closed={closed} goToday={() => go('/')} w={w} busy={busy}
             entries={comparison?.state === state && comparison.options === comparisonSettings ? comparison.entries : undefined}
             options={comparisonSettings} update={setComparisonSettings} retry={() => setCompareRetry(value => value + 1)}
             showResults={() => go('/results')} choose={policy => {
               go('/review')
               void replan({ ...comparisonSettings, policy, dailyBudget: reviewSettings.dailyBudget })
             }} />
-          : page === '/review' ? <Review state={state} w={w} busy={busy} reduced={reduced} settings={reviewSettings} setSettings={setReviewEdits}
+          : page === '/review' ? <Review state={state} forecast={data.forecast} w={w} busy={busy} reduced={reduced} settings={reviewSettings} setSettings={setReviewEdits}
             replan={(budget?: number) => void replan(budget === undefined ? reviewSettings : { ...reviewSettings, dailyBudget: budget })}
             approve={taskId => void act({ type: 'approve', taskId })}
-            goDrive={() => go(`/drive/${nextVan(state)}`)} goCompare={() => go('/compare')} />
-          : <Drive state={state} vanId={vanId} w={w} busy={busy} chooseVan={id => go(`/drive/${id}`)} goReview={() => go('/review')}
+            goDrive={() => go(`/drive/${nextVan(state, data.forecast)}`)} goCompare={() => go('/compare')} goToday={() => go('/')} closeDay={closeDay} />
+          : <Drive state={state} forecast={data.forecast} vanId={vanId} w={w} busy={busy} chooseVan={id => go(`/drive/${id}`)} goReview={() => go('/review')}
+            goToday={() => go('/')} replanRest={() => { go('/review'); void replan() }}
             deliver={(id, stop, meals) => {
               void (async () => {
                 const until = stop.arrive - state.snapshot.world.now
@@ -335,6 +342,7 @@ function App() {
         </Suspense></PageBoundary>
         <footer>{t('Contains information licensed under the ', '使用多倫多市開放資料，依 ')}<a href="https://www.toronto.ca/city-government/data-research-maps/open-data/open-data-licence/"
           target="_blank" rel="noreferrer">Open Government Licence – Toronto</a>{t('.', ' 授權。')}{' '}
+          <a href="/LICENSE.txt" target="_blank" rel="noreferrer">{t('MIT license', 'MIT 授權')}</a>{' · '}
           <a href="/licenses.txt" target="_blank" rel="noreferrer">{t('Software credits', '軟體授權')}</a></footer>
       </main>
     </div>

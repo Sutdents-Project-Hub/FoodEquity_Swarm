@@ -11,8 +11,8 @@ import { plateData } from './plans'
 export type Comparison = Extract<WorkerResponse, { type: 'comparison' }>['entries']
 const letters = ['A', 'B', 'C']
 
-export default function Compare({ state, entries, options, busy, w, choose, update, retry, showResults }: {
-  state: DayState; entries?: Comparison; options: Options; busy: boolean; w: Words;
+export default function Compare({ state, closed, entries, options, busy, w, choose, update, retry, showResults, goToday }: {
+  state: DayState; closed: boolean; goToday: () => void; entries?: Comparison; options: Options; busy: boolean; w: Words;
   choose: (policy: Options['policy']) => void; update: (options: Options) => void; retry: () => void; showResults: () => void;
 }) {
   const [weightDraft, setWeightDraft] = useState<string>()
@@ -45,20 +45,26 @@ export default function Compare({ state, entries, options, busy, w, choose, upda
     summary = t(`Today, “${rule(fewest)}” leaves the fewest people waiting.`, `今天「${rule(fewest)}」讓最少人等餐。`)
   } else if (feasible.length > 1 && !featured.length) {
     summary = t('Today, all three rules leave the same people waiting.', '今天三種規則下，等餐的人都一樣。')
+  } else if (entries && !feasible.length) {
+    summary = t('No van can reach a site today, so there is nothing to compare.', '今天沒有車能送到任何一站，沒有方案可以比較。')
   }
   const most = Math.max(1, ...waits)
   return <>
     <header className="page-heading"><div><h1 id="page-title" tabIndex={-1}>{t('Who gets a meal?', '誰能先吃到飯？')}</h1></div></header>
-    {!entries && <section className="panel empty">
+    {closed ? <section className="panel empty"><Plate fill={.45} size={80} />
+      <p>{t('The day is over. Compare the rules again on the next day.', '今天的送餐已結束，開始下一天後再比較。')}</p>
+      <button type="button" className="primary" onClick={goToday}>{t('Back to Today', '回到今天')} <ArrowRight size={18} /></button></section>
+    : !entries && <section className="panel empty">
       <Plate fill={.45} size={80} />
       {busy ? <p role="status">{t('Comparing the three rules…', '正在比較三種分配規則…')}</p>
         : <><p>{t('The comparison is unavailable.', '目前無法比較分配規則。')}</p><button className="primary" onClick={retry}>{t('Try again', '重試')}</button></>}
     </section>}
-    {entries && <>
+    {entries && !closed && <>
       <div className="compare-takeaway"><p>{summary}</p>
-        <p className="day-caution">{t('One day can also hinge on how the routes were searched.', '單獨一天的差距，也可能是路線搜尋造成的。')}{' '}
-          <button type="button" className="text-button" onClick={showResults}>{t('See the 200-day averages', '看 200 天平均')} <ArrowRight size={16} /></button></p></div>
-      <ul className="compare-glance" aria-label={t('All three rules at a glance', '三種規則一覽')}>{feasible.map(({ policy, plan }) => <li key={policy}>
+        {feasible.length ? <p className="day-caution">{t('One day can also hinge on how the routes were searched.', '單獨一天的差距，也可能是路線搜尋造成的。')}{' '}
+          <button type="button" className="text-button" onClick={showResults}>{t('See the 200-day averages', '看 200 天平均')} <ArrowRight size={16} /></button></p>
+          : <button type="button" className="subtle" onClick={goToday}>{t('Back to Today', '回到今天')} <ArrowRight size={18} /></button>}</div>
+      {feasible.length > 0 && <><ul className="compare-glance" aria-label={t('All three rules at a glance', '三種規則一覽')}>{feasible.map(({ policy, plan }) => <li key={policy}>
         <strong>{rule(policy)}</strong><span className="wait-bar" aria-hidden="true"><i style={{ width: `${plannedWait(plan) / most * 100}%` }} /></span>
         <span className="glance-count"><b>{n(plannedWait(plan))}</b> {t('waiting', '人等餐')}</span>
         <small>{t(`${pct(plan!.metrics.lowIncomeCoverage)} of low-income need met`, `低收入需求滿足 ${pct(plan!.metrics.lowIncomeCoverage)}`)}</small>
@@ -86,8 +92,8 @@ export default function Compare({ state, entries, options, busy, w, choose, upda
         </div>
       </article>)}</div>
       <p className="data-note">{featured.length > 0 && <>{t('A, B and C are the sites where the three plans differ most. ', 'A、B、C 是三種方案差距最大的站點。')}</>}
-        {t(`Each figure is ${n(peoplePerFigure)} people. `, `每個人形代表 ${n(peoplePerFigure)} 人。`)}{lowIncomeNote(w, requested ? low / requested : 0)}</p></>}
-    <details className="panel configuration"><summary><SlidersHorizontal size={18} />{t('Comparison settings', '比較設定')}</summary>
+        {t(`Each figure is ${n(peoplePerFigure)} people. `, `每個人形代表 ${n(peoplePerFigure)} 人。`)}{lowIncomeNote(w, requested ? low / requested : 0)}</p></>}</>}
+    {!closed && <details className="panel configuration"><summary><SlidersHorizontal size={18} />{t('Comparison settings', '比較設定')}</summary>
       <div className="settings-body"><label>{t('How to plan routes', '路線規劃方式')}
         <select disabled={busy} value={options.routing} onChange={event => update({ ...options, routing: event.currentTarget.value as Options['routing'] })}>
           {(['fixed', 'central', 'swarm'] as const).map(method => <option key={method} value={method}>{routing(method)}</option>)}
@@ -104,6 +110,6 @@ export default function Compare({ state, entries, options, busy, w, choose, upda
         </label>
       </div>
       <p>{t('A spending limit can still change the chosen plan during review.', '之後審查時，支出上限仍可能改變所選方案。')}</p>
-    </details>
+    </details>}
   </>
 }

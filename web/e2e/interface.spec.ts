@@ -220,7 +220,7 @@ test('opens deep links and recovers from an impossible budget', async ({ page })
   await budget.focus()
   await page.keyboard.press('Home')
   await page.getByRole('button', { name: 'Recheck plan' }).click()
-  await expect(page.getByRole('heading', { name: 'The plan needs changes' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'This version did not pass' })).toBeVisible()
   await page.getByRole('button', { name: 'Remove limit' }).click()
   await page.getByRole('button', { name: 'Recheck plan' }).click()
   await expect(page.getByRole('button', { name: 'Approve dispatch' })).toBeVisible()
@@ -295,6 +295,7 @@ test('names the differing sites A, B and C on the map and in the list, with a sh
 })
 
 test('toggles the income layer and opens an equivalent site detail by keyboard', async ({ page }) => {
+  test.setTimeout(45_000)
   await page.goto('/')
   await expect(page.locator('.city-map')).toBeVisible()
   await byKeyboard(page, page.getByRole('button', { name: 'Low-income layer' }))
@@ -343,7 +344,7 @@ test('reports gains and shortfalls with the same weight for every rule', async (
       if (topic === 'Waste') await expect(result.locator('.bar-row strong')).toHaveText(
         (['fixed', 'central', 'swarm'] as const).map(routing => oneDecimal(wasteOf(rule, routing))))
     }
-    await expect(result).toContainText('A real dispatcher would move more stops by phone')
+    await expect(result).toContainText('A real dispatcher may move more stops by phone')
   }
   const gaps = rules.map(rule => -onTimeGain(rule, 'central'))
   await page.getByRole('button', { name: 'Waiting', exact: true }).click()

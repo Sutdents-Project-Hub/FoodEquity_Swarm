@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react'
+import { readFileSync } from 'node:fs'
 import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { defineConfig, loadEnv } from 'vite'
@@ -40,6 +41,16 @@ export function intakeBridge(handler: (request: Request) => Promise<Response>): 
   }
 }
 
+/** Puts the project's own licence next to `licenses.txt`, so a copy of `dist` carries both. */
+function projectLicense(): Plugin {
+  return {
+    name: 'food-equity-license',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'LICENSE.txt', source: readFileSync(new URL('../LICENSE', import.meta.url), 'utf8') })
+    },
+  }
+}
+
 export const previewHeaders = Object.fromEntries(deployment.headers.flatMap(rule => rule.headers.map(({ key, value }) => [key, value])))
 
 export default defineConfig(({ mode }) => {
@@ -48,5 +59,5 @@ export default defineConfig(({ mode }) => {
     key: env.OPENAI_API_KEY?.trim(),
     model: env.OPENAI_MODEL?.trim() || undefined,
   }))
-  return { plugins: [react(), intakeBridge(handler)], build: { license: { fileName: 'licenses.txt' } }, preview: { headers: previewHeaders } }
+  return { plugins: [react(), projectLicense(), intakeBridge(handler)], build: { license: { fileName: 'licenses.txt' } }, preview: { headers: previewHeaders } }
 })

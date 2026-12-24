@@ -2,7 +2,7 @@ import { z } from 'zod'
 import {
   commandSchema, id, minute, optionsDefault, optionsSchema, outstanding, total, worldSchema, zero,
 } from './model'
-import type { Demand, Disruption, Effect, Options, Plan, Point, Receipt, Snapshot, Stop, World } from './model'
+import type { Demand, Disruption, Effect, Options, Plan, Point, Portion, Receipt, Snapshot, Stop, World } from './model'
 import { measure } from './metrics'
 import { parameters } from './parameters'
 import { allocate } from './policy'
@@ -29,7 +29,7 @@ export const runSchema = z.object({ format: z.literal(1), seed: z.int().min(0).m
     context.addIssue({ code: 'custom', path: ['events'], message: 'Expected consecutive event numbers' })
   }
 })
-const sessionSchema = z.object({
+export const sessionSchema = z.object({
   format: z.literal(1), world: worldSchema, commands: z.array(commandSchema).max(20_000),
 }).strict()
 
@@ -50,6 +50,8 @@ export type DayState = {
   reviewTrace?: { taskId: string; plans: Plan[] }
   proposal?: Proposal
   approved?: { taskId: string; plan: Plan }
+  /** The rule and limit to keep when a setback or a late receipt suspends today's plan. */
+  adopted?: Options
 }
 
 type Emit = (
@@ -117,7 +119,8 @@ function coordinate(snapshot: Snapshot, options: Options, taskId: string, emit: 
     const review = reviewPlan(snapshot, plan)
     if (!review.ok) {
       rejections.push(review.issues)
-      emit(taskId, 'Review', 'review-rejected', 'ready', { attempt, issues: review.issues.map(issue => issue.message), cost: review.cost,
+      emit(taskId, 'Review', 'review-rejected', 'ready', { attempt, issues: review.issues.map(issue => issue.message),
+        codes: [...new Set(review.issues.map(issue => issue.code))], cost: review.cost,
         overBy: review.issues.find(issue => issue.code === 'budget')?.overBy ?? null })
       continue
     }
@@ -200,8 +203,10 @@ function extendCargoHolds(state: DayState, effects: Effect[]) {
     const point = state.snapshot.anchors[hold.vanId]?.point ?? world.depot.point
     const current = availableAt(van, state.snapshot.effects, world.now)
     const revised = availableAt(van, effects, world.now)
-    const until = revised > current ? Math.max(hold.until, revised + travelTime(distance(point, world.depot.point))) : hold.until
-    return { ...hold, until }
+    if (revised === current) return hold
+    const home = revised + travelTime(distance(point, world.depot.point))
+    // A repair time reported for a van that was out for the day brings its cargo back sooner.
+    return { ...hold, until: revised > current ? Math.max(hold.until, home) : home }
   })
 }
 
@@ -281,6 +286,22 @@ export function nextStop(state: DayState, vanId: string): Stop | undefined {
     !state.snapshot.receipts.some(receipt => receipt.taskId === state.approved?.taskId && receipt.stopId === stop.id))
 }
 
+export type Handover = { portions: Portion[]; blocked?: 'day' | 'site' | 'shift' | 'expiry' }
+
+/** The meals a driver can still hand over at a stop, and what stands in the way when there are none. */
+export function handover({ world }: Snapshot, vanId: string, stop: Stop): Handover {
+  const at = Math.max(world.now, stop.arrive)
+  const site = world.sites.find(site => site.id === stop.siteId)!
+  const van = world.vans.find(van => van.id === vanId)!
+  const back = parameters.service + travelTime(distance(site.point, world.depot.point))
+  if (world.now >= parameters.end) return { portions: [], blocked: 'day' }
+  if (at > site.open[1]) return { portions: [], blocked: 'site' }
+  if (at + back > van.shift[1]) return { portions: [], blocked: 'shift' }
+  const portions = stop.portions.filter(portion => world.stock.some(batch => batch.id === portion.batchId && batch.useBy >= at))
+  // A driver can still confirm zero meals and move on.
+  return portions.length ? { portions } : { portions, blocked: 'expiry' }
+}
+
 export function dispatch(state: DayState, input: unknown): DayState {
   const result = commandSchema.safeParse(input)
   if (!result.success) {
@@ -300,6 +321,10 @@ export function dispatch(state: DayState, input: unknown): DayState {
       try {
         const changed = applyChange(snapshot, command.change)
         const positioned = snapshotAtCurrentPositions(copy, changed.effects)
+        // Replanning starts from the rule on the road or under review. A limit counts once a person approved it.
+        if (!copy.approved && copy.proposal) {
+          copy.adopted = { ...copy.proposal.plan.options, dailyBudget: copy.adopted?.dailyBudget }
+        }
         suspend(copy, emit, 'A disruption changed the operating conditions.', {
           ...positioned, world: changed.world, effects: changed.effects,
         })
@@ -331,6 +356,7 @@ export function dispatch(state: DayState, input: unknown): DayState {
       }
       suspend(copy, emit, 'The coordinator approved a revised plan.', current)
       copy.approved = { taskId: reviewed.taskId, plan: reviewed.plan }
+      copy.adopted = reviewed.plan.options
       copy.proposal = undefined
       emit(reviewed.taskId, 'Coordinator', 'dispatch-approved', 'done', { by: 'human', onTime: review.onTime })
     } else if (command.type === 'advance') {
@@ -345,12 +371,10 @@ export function dispatch(state: DayState, input: unknown): DayState {
         return invalid(copy, emit, 'Only the next stop on an approved trip can be confirmed.')
       }
       const site = world.sites.find(site => site.id === stop.siteId)!
-      const back = parameters.service + travelTime(distance(site.point, world.depot.point))
-      const van = world.vans.find(candidate => candidate.id === command.vanId)!
-      if (world.now < stop.arrive || world.now > site.open[1] || world.now + back > van.shift[1]) {
+      const { portions: available, blocked } = handover(snapshot, command.vanId, stop)
+      if (world.now < stop.arrive || (blocked && blocked !== 'expiry')) {
         return invalid(copy, emit, 'Delivery confirmation is outside the arrival, site, or driver window.')
       }
-      const available = stop.portions.filter(portion => world.stock.some(batch => batch.id === portion.batchId && batch.useBy >= world.now))
       if (command.meals > available.reduce((sum, portion) => sum + portion.meals, 0)) {
         return invalid(copy, emit, 'The confirmation exceeds the reserved, unexpired meals.')
       }
@@ -373,9 +397,10 @@ export function dispatch(state: DayState, input: unknown): DayState {
       })
       if (lateConfirmation) {
         copy.snapshot = { ...copy.snapshot, anchors: {
-          ...copy.snapshot.anchors, [van.id]: { point: site.point, until: world.now + parameters.service },
+          ...copy.snapshot.anchors, [command.vanId]: { point: site.point, until: world.now + parameters.service },
         } }
         copy.approved = undefined
+        copy.reviewTrace = undefined
         emit(receipt.taskId, 'Coordinator', 'dispatch-suspended', 'blocked', { reason: 'A late receipt changed the remaining itinerary.' })
       }
     } else {
@@ -386,6 +411,8 @@ export function dispatch(state: DayState, input: unknown): DayState {
       copy.proposal = undefined
       copy.approved = undefined
       copy.reviewTrace = undefined
+      copy.options = copy.adopted ?? copy.options
+      copy.adopted = undefined
       emit(`day-${copy.snapshot.world.day}`, 'Coordinator', 'day-started', 'done', {
         carriedOverMeals: Object.values(carry).reduce((sum, entry) => sum + total(entry), 0),
       })

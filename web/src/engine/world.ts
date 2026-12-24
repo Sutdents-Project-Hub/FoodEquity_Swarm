@@ -2,7 +2,7 @@ import { z } from 'zod'
 import neighbourhoodData from '../data/neighbourhoods.json' with { type: 'json' }
 import { neighbourhoodSchema, worldSchema, zero } from './model'
 import type { Demand, Effect, Point, Snapshot, Van, World } from './model'
-import { parameters as p } from './parameters'
+import { lowIncomeFactor, parameters as p } from './parameters'
 
 export const neighbourhoods = z.array(neighbourhoodSchema).length(158).parse(neighbourhoodData)
 
@@ -38,7 +38,7 @@ export function createWorld(seed: number = p.defaultSeed, backup = false, day = 
     const area = sorted[Math.floor((index + 0.5) * sorted.length / p.siteCount)]
     const id = `site-${index + 1}`
     const full = Math.max(22, Math.round(area.population * p.demandPerPopulation * (0.8 + rnd() * 0.4)))
-    const lowIncome = Math.min(full, Math.round(full * area.lowIncomeShare * 1.65))
+    const lowIncome = Math.min(full, Math.round(full * area.lowIncomeShare * lowIncomeFactor))
     const openAt = p.siteOpening + Math.floor(rnd() * p.siteOpeningSpread)
     return {
       id, name: `Fictional site · ${area.name}`, neighbourhoodId: area.id, point: area.point,
@@ -75,14 +75,19 @@ export function initialSnapshot(world: World): Snapshot {
   return { world: validated, effects: [], anchors: {}, receipts: [], holds: [], accruedCost: 0, baseline }
 }
 
+/** Delays and timed repairs add up. A repair time reported for a van that was out for the day brings it back. */
 export function availableAt(van: Van, effects: Effect[], from: number) {
   let available = van.shift[0]
+  let out = false
   for (const { at, change } of effects) {
-    if ((change.type === 'delay' || change.type === 'breakdown') && change.vanId === van.id) {
-      available = change.minutes === undefined ? 1440 : Math.max(available, at) + change.minutes
+    if ((change.type !== 'delay' && change.type !== 'breakdown') || change.vanId !== van.id) continue
+    if (change.minutes === undefined) out = true
+    else {
+      available = (out && change.type === 'breakdown' ? at : Math.max(available, at)) + change.minutes
+      if (change.type === 'breakdown') out = false
     }
   }
-  return Math.max(from, available)
+  return Math.max(from, out ? 1440 : available)
 }
 
 export function closureDelay(effects: Effect[], siteId: string, depart: number) {

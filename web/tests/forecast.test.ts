@@ -1,44 +1,45 @@
 import { describe, expect, it } from 'vitest'
-import { createDay, dispatch, nextStop, reviewPlan } from '../src/engine'
-import type { DayState, Disruption, Plan } from '../src/engine'
-import { forecastDay, reviewOptions } from '../src/engine/forecast'
+import { createDay, dispatch, nextStop, reviewPlan, vanPositions } from '../src/engine'
+import type { DayState, Disruption, Plan, Point } from '../src/engine'
+import { forecastDay, reviewOptions, step } from '../src/engine/forecast'
 import { outstanding, total } from '../src/engine/model'
-import { demoBudget } from '../src/engine/parameters'
-import { random } from '../src/engine/world'
-
-const waiting = (plan: Plan) => plan.unmet.reduce((sum, entry) => sum + entry.lowIncome + entry.other, 0)
-const waitingAt = (plan: Plan, siteId: string) => {
-  const entry = plan.unmet.find(item => item.siteId === siteId)
-  return (entry?.lowIncome ?? 0) + (entry?.other ?? 0)
-}
-const carried = (trips: Plan['trips']) => trips.flatMap(trip => trip.stops).flatMap(stop => stop.portions)
-  .reduce((sum, portion) => sum + portion.meals, 0)
+import { demoBudget, parameters } from '../src/engine/parameters'
+import { availableAt, distance, random, travelTime } from '../src/engine/world'
+import { checkTotals, mealsIn as carried, waiting, waitingAt } from './support'
 
 function report(change: Disruption, day = createDay()) {
-  const next = dispatch(day, { type: 'disrupt', change })
+  const timeline = step({ day }, { type: 'disrupt', change })
+  const next = timeline.day
   expect(next.events.at(-1)?.type).toBe('disruption-applied')
-  const { before, unchanged, current } = forecastDay(next, day)
+  const { before, unchanged, current } = forecastDay(timeline)
   return { next, before: before!, unchanged: unchanged!, current: current! }
 }
 
 /** Everyone who asked is either served or still waiting, every meal is counted once, and no stop breaks its own limits. */
 function checkCounts(plan: Plan, day: DayState) {
   const { world, receipts } = day.snapshot
-  const { stock, onTime, late, discarded, undelivered, requested } = plan.metrics
-  expect(onTime + late + discarded + undelivered).toBe(stock)
-  expect(late).toBe(0)
-  expect(onTime + waiting(plan)).toBe(requested)
+  checkTotals(plan)
   for (const site of world.sites) {
     const planned = carried(plan.trips.map(trip => ({ ...trip, stops: trip.stops.filter(stop => stop.siteId === site.id) })))
     expect(planned + waitingAt(plan, site.id)).toBe(total(outstanding(site, receipts)))
   }
+  for (const van of world.vans) {
+    const trips = plan.trips.filter(trip => trip.vanId === van.id)
+    trips.forEach((trip, index) => {
+      if (index) expect(trip.loadAt).toBeGreaterThanOrEqual(trips[index - 1].returnAt)
+      if (trip.stops.length) expect(trip.returnAt).toBeLessThanOrEqual(van.shift[1])
+    })
+  }
   for (const trip of plan.trips) {
-    const van = world.vans.find(item => item.id === trip.vanId)!
-    expect(trip.returnAt).toBeLessThanOrEqual(van.shift[1])
+    let clock = 0
+    let point: Point | undefined
     for (const stop of trip.stops) {
       const site = world.sites.find(item => item.id === stop.siteId)!
-      expect(stop.arrive).toBeGreaterThanOrEqual(Math.max(site.open[0], world.now))
-      expect(stop.arrive).toBeLessThanOrEqual(site.open[1])
+      if (point) expect(stop.arrive).toBeGreaterThanOrEqual(clock + parameters.service + travelTime(distance(point, site.point)))
+      clock = stop.arrive
+      point = site.point
+      expect(stop.arrive).toBeGreaterThanOrEqual(site.open[0])
+      expect(Math.max(stop.arrive, world.now)).toBeLessThanOrEqual(site.open[1])
       for (const portion of stop.portions) {
         expect(world.stock.find(batch => batch.id === portion.batchId)!.useBy).toBeGreaterThanOrEqual(stop.arrive)
       }
@@ -50,6 +51,7 @@ function checkCounts(plan: Plan, day: DayState) {
 function checkSubset(unchanged: Plan, before: Plan, day?: DayState) {
   const served = new Set(day?.snapshot.receipts.map(receipt => receipt.stopId))
   for (const trip of unchanged.trips) {
+    if (!trip.stops.length) continue
     const planned = before.trips.find(item => item.vanId === trip.vanId && item.loadAt <= trip.loadAt &&
       item.stops.some(stop => stop.id === trip.stops[0].id))!.stops.filter(stop => !served.has(stop.id))
     const order = trip.stops.map(stop => planned.findIndex(item => item.id === stop.id))
@@ -151,6 +153,16 @@ describe('carrying on with the earlier plan', () => {
       const { next, before, unchanged } = report(change, day)
       checkCounts(unchanged, next)
       checkSubset(unchanged, before, day.approved && day)
+      if (!('vanId' in change) || !day.approved) continue
+      // Wherever the van was, it first waits for the repair and then drives the rest of the way before it loads again.
+      const { now, depot } = next.snapshot.world
+      const { point } = vanPositions(day).find(van => van.vanId === change.vanId)!
+      const home = availableAt(next.snapshot.world.vans.find(van => van.id === change.vanId)!, next.snapshot.effects, now) +
+        travelTime(distance(point, depot.point))
+      for (const trip of unchanged.trips.filter(trip => trip.vanId === change.vanId)) {
+        if (trip.depart > now) expect(trip.loadAt).toBeGreaterThanOrEqual(home)
+        else expect(trip.stops.every(stop => stop.arrive >= now + (change.minutes ?? 0))).toBe(true)
+      }
     }
   }, 45_000)
 })
@@ -161,7 +173,7 @@ describe('one plan across screens', () => {
     const reviewed = dispatch(next, { type: 'plan', options: reviewOptions(next) })
     expect(reviewed.options.dailyBudget).toBe(demoBudget)
     expect(reviewed.reviewTrace!.plans[0].trips).toEqual(current.trips)
-    expect(forecastDay(reviewed).current).toBe(reviewed.reviewTrace!.plans[0])
+    expect(forecastDay({ day: reviewed }).current).toBe(reviewed.reviewTrace!.plans[0])
     expect(reviewed.events.some(event => event.type === 'review-rejected')).toBe(true)
     expect(reviewed.proposal!.plan.metrics.cost).toBeLessThanOrEqual(demoBudget)
   })

@@ -102,13 +102,19 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
     const depot = world.depot.point
     const origin = previous ? depot : anchors[vanId]?.point ?? depot
     let unavailableUntil = van.shift[0]
+    let repairUnknown = false
     for (const { change, at } of effects) {
       if (change.type === 'breakdown' && change.vanId === vanId) {
-        unavailableUntil = change.minutes === undefined ? 1440 : Math.max(at, unavailableUntil) + change.minutes
+        if (change.minutes === undefined) repairUnknown = true
+        else {
+          unavailableUntil = (repairUnknown ? at : Math.max(at, unavailableUntil)) + change.minutes
+          repairUnknown = false
+        }
       } else if (change.type === 'delay' && change.vanId === vanId) {
         unavailableUntil = Math.max(at, unavailableUntil) + change.minutes
       }
     }
+    if (repairUnknown) unavailableUntil = 1440
     const earliest = Math.max(world.now, unavailableUntil, previous?.returnAt ?? anchors[vanId]?.until ?? world.now)
     if (trip.start < earliest) fail('availability', `${vanId} cannot start before ${earliest}.`, vanId)
     if (origin.some((value, index) => value !== trip.anchor[index])) fail('position', 'Trip starts from the wrong position.', vanId)
@@ -254,9 +260,9 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
     const overBy = cost - plan.options.dailyBudget
     issues.push({ code: 'budget', message: `The plan is CAD ${overBy.toFixed(2)} over the daily budget.`, overBy })
   }
-  if (plan.options.dailyBudget !== undefined && !plan.trips.length &&
-    requested > onTime && stockTotal > onTime) {
-    fail('no-service', 'No delivery fits the current limits. A coordinator must decide how to proceed.')
+  // An empty plan is fine once every request or every usable meal is dealt with. Otherwise a person must decide.
+  if (!plan.trips.length && available > 0 && Object.values(needs).some(total)) {
+    fail('no-service', 'No van can deliver within the current limits. A coordinator must decide how to proceed.')
   }
   return { ok: issues.length === 0, issues, onTime, cost, stock: stockTotal }
 }

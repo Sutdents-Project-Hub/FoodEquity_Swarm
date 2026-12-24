@@ -101,7 +101,7 @@ export default function Map({ plates, world, plan, old, broken = [], selected, o
   const legs = useMemo(() => Object.fromEntries(world.vans.map(van => [van.id,
     plan?.trips.filter(trip => trip.vanId === van.id).flatMap(trip => trip.legs).sort((a, b) => a.depart - b.depart) ?? [],
   ])), [plan, world.vans])
-  const waitingNow = waitingDuring(plates, startingPlates ?? plates, plan, world.now, playing)
+  const waitingNow = waitingDuring(plates, startingPlates ?? plates, plan, playing)
   const selectedStops = vanId ? new Set(plan?.trips.filter(trip => trip.vanId === vanId).flatMap(trip => trip.stops.map(stop => stop.siteId))) : undefined
   const sites = world.sites
   const [anchors, markers] = useMemo(() => {

@@ -1,4 +1,6 @@
-import type { Disruption, Plan, Policy, Routing, Site, Unmet } from '../engine'
+import type { Disruption, Options, Plan, Policy, Routing, Site, Unmet } from '../engine'
+import type { Forecast } from '../engine/worker'
+import { lowIncomeFactor } from '../engine/parameters'
 
 export type Language = 'en' | 'zh-Hant'
 export type Words = ReturnType<typeof words>
@@ -76,15 +78,28 @@ export function explanation(code: Unmet['code'], { t }: Words) {
     budget: t('Reaching this stop would exceed the spending limit.', '送餐到本站會超出支出上限。'),
     vehicle: t('The van carrying these meals is out of service.', '載這些餐點的車輛無法出車。'),
     unplanned: t('More guests came than the plan expected.', '來的人比原先安排的多。'),
+    short: t('The driver handed over fewer meals than planned.', '司機實際送達的份數比安排的少。'),
+    unconfirmed: t('A drop on this van’s route was not confirmed in time.', '這輛車的路線上，有一站沒有及時登記送達。'),
+    unsent: t('No plan was approved for this site today.', '今天沒有核准送往這一站的方案。'),
   }[code]
 }
 
 /** Where the low-income figures come from. `share` is counted from the requests on screen. */
-export const lowIncomeNote = ({ t, pct }: Words, share?: number) => share === undefined
-  ? t('Low-income need is an estimate from each neighbourhood’s census rate (2020 incomes). Nobody’s income is recorded.',
-    '低收入需求是用各社區的普查比例估算（2020 年所得），不記錄任何人的收入。')
-  : t(`Low-income need is an estimate from each neighbourhood’s census rate (2020 incomes), ${pct(share)} of today’s requests. Nobody’s income is recorded.`,
-    `低收入需求是用各社區的普查比例估算（2020 年所得），占今天需求的 ${pct(share)}，不記錄任何人的收入。`)
+export const lowIncomeNote = ({ t, n, pct }: Words, share?: number) => t(
+  `Low-income need is simulated: each neighbourhood’s census rate (2020 incomes) times ${n(lowIncomeFactor, 2)}, because we assume food banks serve more low-income people than live nearby on average.`,
+  `低收入需求是模擬值：各社區普查比例（2020 年所得）乘以 ${n(lowIncomeFactor, 2)}，因為假設來食物銀行的人低收入比例高於當地居民。`) +
+  (share === undefined ? t(' ', '') : t(` That makes ${pct(share)} of today’s requests. `, `今天占需求的 ${pct(share)}。`)) +
+  t('Nobody’s income is recorded.', '不記錄任何人的收入。')
+
+/** Why the last review left nothing to approve, with what a person can do about it. */
+export const noPlanReason = (blocked: Forecast['blocked'], { dailyBudget }: Options, { t, cash }: Words) =>
+  blocked === 'limit' && dailyBudget !== undefined
+    ? t(`No delivery fits the ${cash(dailyBudget)} limit. Raise it or remove it.`, `支出上限 ${cash(dailyBudget)} 內排不出方案。可以提高或取消上限。`)
+    : t('No van can reach another site today. Wait for a repair, or close the day.', '今天沒有車能再送到任何一站。可以等車修好，或結束今天的送餐。')
+
+/** Vans whose next drop can no longer be confirmed, because the site or the shift has ended. */
+export const heldNote = (held: { id: string }[], { t, van }: Words) =>
+  t(`${held.map(({ id }) => van(id)).join(' and ')} can no longer confirm the next stop.`, `${held.map(({ id }) => van(id)).join('、')}的下一站已經無法登記送達。`)
 
 export const wasted = (plan: Plan | undefined) => plan?.metrics.discarded ?? 0
 
