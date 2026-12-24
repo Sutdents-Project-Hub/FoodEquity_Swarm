@@ -26,6 +26,7 @@ export default function Compare({ state, closed, entries, options, busy, w, choo
     return counts.length > 1 && gap ? [{ site, index, gap }] : []
   }).sort((a, b) => b.gap - a.gap).slice(0, letters.length)
   const tags = Object.fromEntries(featured.map(({ site }, index) => [site.id, letters[index]]))
+  const marked = Object.values(tags)
   const waits = feasible.map(entry => plannedWait(entry.plan))
   const shares = feasible.map(entry => entry.plan!.metrics.lowIncomeCoverage)
   const [least, best] = [Math.min(...shares), Math.max(...shares)].map(share => pct(share))
@@ -99,7 +100,7 @@ export default function Compare({ state, closed, entries, options, busy, w, choo
           </> : <p>{t('Try a different route method below.', '可在下方換一種路線規劃方式。')}</p>}
         </div>
       </article>)}</div>
-      <p className="data-note">{featured.length > 0 && <>{t('A, B and C are the sites where the three plans differ most. ', 'A、B、C 是三種方案差距最大的站點。')}</>}
+      <p className="data-note">{marked.length > 0 && t(`${marked.length > 1 ? `${marked.slice(0, -1).join(', ')} and ${marked.at(-1)} are the sites` : `${marked[0]} is the site`} where the plans differ most. `, `${marked.join('、')} 是各方案差距最大的站點。`)}
         {t(`Each figure is ${n(per)} ${per === 1 ? 'person' : 'people'}. `, `每個人形代表 ${n(per)} 人。`)}{(own ? ownIncomeNote : lowIncomeNote)(w, requested ? low / requested : 0)}</p></>}</>}
     {!closed && <details className="panel configuration"><summary><SlidersHorizontal size={18} />{t('Comparison settings', '比較設定')}</summary>
       <div className="settings-body"><label>{t('How to plan routes', '路線規劃方式')}

@@ -134,18 +134,18 @@ export function ownWorld(setup: Setup, day = 1, carried: Record<string, Demand> 
 export function findWarnings(setup: Setup): Warning[] {
   const world = ownWorld(setup)
   const { depot, sites, stock, vans } = world
-  /** Whether any van can leave with a load that is ready at `ready` and still good at `useBy`, and be home in time. */
-  const reaches = (site: Site, ready: number, useBy: number) => vans.some(van => {
+  /** The vans that can leave with a load that is ready at `ready` and still good at `useBy`, and be home in time. */
+  const serving = (site: Site, ready: number, useBy: number) => vans.filter(van => {
     const drive = travelTime(distance(depot.point, site.point), world)
     const arrive = Math.max(site.open[0], Math.max(van.shift[0], ready) + p.loading + drive)
     return arrive <= Math.min(site.open[1], useBy) && arrive + setup.pace.stay! + drive <= van.shift[1]
   })
+  const reaches = (...load: Parameters<typeof serving>) => serving(...load).length > 0
   const asking = setup.sites.map((place, index) => ({ place, site: sites[index] })).filter(({ place }) => place.meals)
   const closed = asking.filter(({ site }) => !reaches(site, 0, Infinity))
   const expired = asking.filter(item => !closed.includes(item) && !stock.some(lot => reaches(item.site, lot.readyAt, lot.useBy)))
   const reachable = asking.filter(item => !closed.includes(item) && !expired.includes(item))
-  const largest = Math.max(...vans.map(van => van.capacity)) * 2
-  const heavy = reachable.filter(({ place }) => place.meals! > largest)
+  const heavy = reachable.filter(({ place, site }) => place.meals! > 2 * serving(site, 0, Infinity).reduce((sum, van) => sum + van.capacity, 0))
   const unused = stock.flatMap((lot, at) => reachable.length && !reachable.some(({ site }) => reaches(site, lot.readyAt, lot.useBy)) ? [at] : [])
   const { need, food, load } = totals(setup)
   return [

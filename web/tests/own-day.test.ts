@@ -65,6 +65,10 @@ describe('a day a food bank enters itself', () => {
     expect(codes(setup([40], 1, { food: [{ meals: 40, readyAt: 480, useBy: 500 }] }))).toEqual(['expired'])
     expect(codes(setup([40], 1, { food: [{ meals: 40, readyAt: 480, useBy: 800 }, { meals: 9, readyAt: 800, useBy: 840 }] }))).toEqual(['unused'])
     expect(codes(setup([400, 500], 1, { vans: [{ ...newVan(), capacity: 100 }] }))).toEqual(['loads', 'vans'])
+    // Two vans share one large site, unless only one of them can get there in time.
+    const large = setup([650, 0], 2, { vans: [newVan(), newVan()].map(van => ({ ...van, capacity: 300 })) })
+    expect(codes(large)).toEqual([])
+    expect(codes({ ...large, vans: [large.vans[0], { ...large.vans[1], out: 800 }] })).toEqual(['loads'])
     expect(findWarnings(setup([40], 1, { food: [{ ...newFood(), meals: 5 }] }))).toEqual([{ code: 'food', most: 5 }])
     expect(totals(setup([40, 50]))).toEqual({ need: 90, food: 90, load: 600 })
   })

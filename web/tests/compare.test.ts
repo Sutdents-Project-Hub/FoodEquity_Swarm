@@ -33,4 +33,11 @@ describe('what Compare says about three rules', () => {
     expect(html).toContain('No low-income requests')
     expect(html).not.toContain('of low-income need met')
   })
+
+  it('names only the sites that carry a letter', () => {
+    const note = (rows: string[], language?: 'zh-Hant') => /<p class="data-note">(.*?)(?: Each|每個人形)/u.exec(takeaway(rows, 100, language).html)?.[1]
+    expect(note(['A,Annex,100,0', 'B,Annex,100,100'])).toBe('A and B are the sites where the plans differ most.')
+    expect(note(['A,Annex,100,0', 'B,Annex,100,100'], 'zh-Hant')).toBe('A、B 是各方案差距最大的站點。')
+    expect(note(['A,Annex,100,0', 'B,Annex,100,100', 'C,Annex,100,50', 'D,Annex,100,80'])).toBe('A, B and C are the sites where the plans differ most.')
+  })
 })

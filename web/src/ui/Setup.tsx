@@ -46,7 +46,7 @@ function warningText(warning: Warning, setup: Setup, w: Words) {
   switch (warning.code) {
     case 'closed': return t(`No van can get there while it is open and be back in time: ${names}`, `沒有車能在開放時段內送到並準時回來：${names}`)
     case 'expired': return t(`No food would still be good on arrival: ${names}`, `食物送到時都過期了：${names}`)
-    case 'loads': return t(`Needs more than two full vans, so some will wait: ${names}`, `需要的份數超過兩台滿載的車，會有人等不到：${names}`)
+    case 'loads': return t(`Needs more than the vans can bring in two loads each, so some will wait: ${names}`, `每台車跑兩趟也載不完，會有人等不到：${names}`)
     case 'unused': return t(`${w.batch(`batch-${warning.at + 1}`)} is ready too late, or must be eaten too early, to reach any site.`, `${w.batch(`batch-${warning.at + 1}`)}太晚備好或太早到期，送不到任何一站。`)
     case 'food': return t(`There is food for ${pct(food / need)} of people. The sharing rule decides who waits.`, `食物只夠 ${pct(food / need)} 的人。誰要等，由分配規則決定。`)
     case 'vans': return t(`Even with two loads each, the vans carry at most ${n(warning.most)} meals.`, `每台車跑兩趟，最多也只能載 ${n(warning.most)} 份。`)
