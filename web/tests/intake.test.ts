@@ -25,6 +25,35 @@ describe('rule-based intake', () => {
   })
 
   it.each([
+    'Van 2 broke down and is not coming back today', "Van 2 died, it won't be back today", 'Truck two is toast, not back today',
+    "Van 2 won't move and isn't going to be available", 'Van 2 is not moving', 'Van 2 is out of service, no longer drivable',
+    '二號車拋錨了，今天回不來', '2號車壞了，沒辦法出車', '2 號車故障，今天不會回來',
+  ])('hears that the van is out for the day in %s', message => {
+    expect(parseIntake(message, context)).toEqual({ status: 'confirm', change: { type: 'breakdown', vanId: 'van-2' } })
+  })
+
+  it.each([
+    "Van 2 isn't 20 minutes late", 'Van 2 was never 20 minutes late', "Site 3 doesn't have 25 more people", 'Van 2 has not broken down',
+    '2號車沒遲到二十分鐘', '2號車沒故障', '2 號車不會延誤 20 分鐘', '不是2號車故障',
+  ])('does not take a denial as a report in %s', message => {
+    const reading = parseIntake(message, context)
+    expect(reading.status === 'clarify' && reading.question).toMatch(/did not happen|沒有發生/)
+    expect(reading.choices).toBeUndefined()
+  })
+
+  it.each([
+    "Van 2 broke down but it's fixed now", 'Van 2 was 20 minutes late, running again', '2號車故障，已經修好了', '通往站點3的道路封閉30分鐘，解除了',
+  ])('asks what is still affected when the report is over: %s', message => {
+    const reading = parseIntake(message, context)
+    expect(reading.status === 'clarify' && reading.question).toMatch(/already over|已經解決/)
+  })
+
+  it('still reads a repair that has not happened yet', () => {
+    expect(parseIntake('Van 2 broke down, it will be fixed in 40 minutes', context))
+      .toEqual({ status: 'confirm', change: { type: 'breakdown', vanId: 'van-2', minutes: 40 } })
+  })
+
+  it.each([
     'Van late', 'Van 4 late for 60 minutes', 'Van 2 and Van 3 late 20 minutes',
     'Van 2 maybe delayed 40 minutes', 'Van 2 is not late for 40 minutes', 'Van 2 is late 20 to 40 minutes',
     'Van 2 delayed 20 minutes; donated 70 meals', 'Donation 90 meals',
@@ -32,6 +61,36 @@ describe('rule-based intake', () => {
     'Van 2 delayed 2.5 minutes', 'Van 2 broke down; repair by 10:30', '二號車可能遲到十分鐘',
   ])('asks before interpreting ambiguous or unknown input %s', message => {
     expect(parseIntake(message, context).status).toBe('clarify')
+  })
+
+  it.each([
+    ['Van late', /Which van .* how many minutes/], ['Van 2 is late', /How many minutes late is Van 2/],
+    ['A van is 20 minutes late', /^Which van is late/], ['Van 4 late for 60 minutes', /no Van 4 today/],
+    ['Van 2 is late 20 to 40 minutes', /How many minutes late is Van 2/], ['The van is having trouble', /Which van .* late or broken down/],
+    ['Van 2 is acting up', /Van 2\? Is it late or broken down/], ['Site 3 has more people', /How many more guests are at Weston-Pelham Park/],
+    ['25 more people showed up', /Which site has 25 more guests/], ['Road closed at Weston-Pelham Park', /How many minutes will the road to Weston-Pelham Park/],
+    ['Donation 90 meals', /when they will be ready and how long they stay usable/],
+    ['Donation, ready in 30 minutes, usable for 2 hours', /tell us how many meals there are\.$/],
+    ['車子好像有狀況', /哪一輛車.*延誤還是故障/], ['3 號車延誤', /3 號車會晚幾分鐘/], ['捐了一百份餐', /何時可以取餐、取餐後可以放多久/],
+    ['人變多了', /哪一站.*多了幾人/],
+  ])('asks for the missing item in %s', (message, question) => {
+    const reading = parseIntake(message, context)
+    expect(reading.status === 'clarify' && reading.question).toMatch(question)
+  })
+
+  it.each([
+    ['reefer on the second truck just died, guy says maybe forty minutes', /Will Van 2 be out for 40 minutes/],
+    ['冷藏車掛了，第二台，修好大概要四十分', /2 號車要修 40 分鐘，對嗎/],
+  ])('reads a casual report but checks the estimate: %s', (message, question) => {
+    const reading = parseIntake(message, context)
+    expect(reading.status === 'clarify' && reading.question).toMatch(question)
+    expect(reading.choices).toEqual([{ type: 'breakdown', vanId: 'van-2', minutes: 40 }])
+  })
+
+  it('offers only today’s vans when everything but the van is known', () => {
+    expect(parseIntake('A van is 20 minutes late', context).choices).toEqual([
+      { type: 'delay', vanId: 'van-2', minutes: 20 }, { type: 'delay', vanId: 'van-3', minutes: 20 }])
+    expect(parseIntake('Van late', context).choices).toBeUndefined()
   })
 })
 
