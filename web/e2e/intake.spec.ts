@@ -9,7 +9,6 @@ async function openIntake(page: Page, zh = false, model = false) {
   await page.goto('/')
   if (zh) await page.getByRole('button', { name: '切換為繁體中文' }).click()
   await page.getByRole('button', { name: zh ? '模擬突發狀況' : 'Simulate a setback', exact: true }).click()
-  await page.getByText(zh ? '描述其他狀況' : 'Describe a different change', { exact: true }).click()
   if (model) await expect(page.locator('#intake-disclosure')).toBeVisible()
 }
 
@@ -24,8 +23,8 @@ for (const width of [390, 1440]) {
       })
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await openIntake(page, zh, true)
-      await page.getByRole('button', { name: zh ? '口語中文' : 'Casual English' }).click()
-      await page.getByRole('button', { name: zh ? '確認訊息內容' : 'Check message' }).click()
+      // One tap on an example fills the box and reads it.
+      await page.getByRole('button', { name: zh ? /冷藏車掛了/ : /reefer on the second truck/ }).click()
       await expect(page.locator('.known-change')).toContainText(zh ? '由 GPT-6 Luna 讀取' : 'Read by GPT-6 Luna')
       await expect(page.locator('.known-change')).toContainText(zh ? '40 分鐘' : '40 min')
       await expect(page.locator('.known-change')).toContainText(zh ? '估計值' : 'Approximate')
@@ -43,8 +42,7 @@ for (const width of [390, 1440]) {
 
 test('asks a specific model question and keeps the original report', async ({ page }) => {
   await openIntake(page, false, true)
-  await page.getByRole('button', { name: 'Missing details' }).click()
-  await page.getByRole('button', { name: 'Check message' }).click()
+  await page.getByRole('button', { name: 'The van is having trouble' }).click()
   await expect(page.locator('.intake-question')).toContainText('Which van is affected, and how long will it be out?')
   await expect(page.getByRole('textbox')).toHaveValue('The van is having trouble')
   await expect(page.getByRole('button', { name: 'Apply change' })).toHaveCount(0)
@@ -54,18 +52,38 @@ test('uses built-in rules honestly, including donation times and a concrete clar
   await openIntake(page)
   await expect(page.locator('#intake-disclosure')).toHaveCount(0)
   await page.getByRole('textbox').fill('Donation of 150 meals, usable for 3 hours, ready in 15 minutes')
-  await page.getByRole('button', { name: 'Check message' }).click()
+  await page.getByRole('button', { name: 'Read message' }).click()
   await expect(page.locator('.known-change')).toContainText('Ready in 15 min · usable for 180 min')
   await expect(page.locator('.known-change')).toContainText('Read by built-in rules')
   await page.getByRole('textbox').fill('Van late')
-  await page.getByRole('button', { name: 'Check message' }).click()
-  await expect(page.locator('.intake-question')).toContainText('Which van is affected, and for how many minutes?')
+  await page.getByRole('button', { name: 'Read message' }).click()
+  await expect(page.locator('.intake-question')).toContainText('Which van is it, and for how many minutes?')
+})
+
+test('asks only for what the built-in rules could not read, and lets people answer with one tap', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openIntake(page)
+  const input = page.getByRole('textbox')
+  const question = page.locator('.intake-question')
+  const read = async (message: string) => { await input.fill(message); await input.press('Enter') }
+  await read('Van 3 is late')
+  await expect(question).toContainText('How many minutes late is Van 3?')
+  await read('more guests at Milliken')
+  await expect(question).toContainText('How many more guests are at Milliken?')
+  await read('A van broke down for 40 minutes')
+  await expect(question).toContainText('Which van broke down?')
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(violation => violation.id)).toEqual([])
+  await question.getByRole('button', { name: 'Van 2' }).click()
+  await expect(page.locator('.known-change')).toContainText('Van 2 breaks down · 40 min')
+  await expect(page.locator('.impact')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Apply change' }).click()
+  await expect(page.getByRole('heading', { name: 'Van 2 breaks down' })).toBeVisible()
 })
 
 test('falls back on timeout and discards canceled or edited responses', async ({ page }) => {
   await openIntake(page, false, true)
   const input = page.getByRole('textbox')
-  const check = page.getByRole('button', { name: 'Check message' })
+  const check = page.getByRole('button', { name: 'Read message' })
   await input.fill('Van 2 broke down, 40 minutes')
   await check.click()
   await expect(page.getByRole('button', { name: 'Cancel reading' })).toBeVisible()

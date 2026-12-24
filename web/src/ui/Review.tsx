@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { ArrowDown, ArrowRight, ArrowUp, Check, Clock3, FileCheck2, Pause, Play, SkipForward, Wallet } from 'lucide-react'
-import type { DayState, EngineEvent, Options, Plan } from '../engine'
-import { plannedWait, siteName } from './format'
+import { ArrowDown, ArrowRight, ArrowUp, Check, Clock3, FileCheck2, Pause, Play, SkipForward, Trash2, Wallet } from 'lucide-react'
+import type { DayState, Disruption, EngineEvent, Options, Plan } from '../engine'
+import { demoBudget } from '../engine/parameters'
+import { disruptionName, plannedWait, siteName, wasted } from './format'
 import type { Words } from './format'
-import { Plate, Workstation } from './Illustrations'
+import { ChangeMark, Plate, Workstation } from './Illustrations'
 import Map, { RouteThumbnail } from './Map'
 import { plateData } from './plans'
 
@@ -23,7 +24,7 @@ const timeFor = (type?: EngineEvent['type']) => {
 }
 
 function overBudget(amount: number, { t, cash }: Words) {
-  return t(`CAD ${cash(amount).replace(/^\D+/, '')} over budget`, `超出預算 ${cash(amount)} 加幣`)
+  return t(`${cash(amount)} over the limit`, `超出上限 ${cash(amount)}`)
 }
 
 function message(event: EngineEvent | undefined, w: Words) {
@@ -41,17 +42,38 @@ function message(event: EngineEvent | undefined, w: Words) {
     case 'planning-started': return typeof data?.ceiling === 'number'
       ? t(`Replanned within ${cash(data.ceiling)}.`, `按 ${cash(data.ceiling)} 上限重新規劃。`)
       : t('Built routes from today’s supply.', '按今天的供應量安排路線。')
-    case 'plan-proposed': return t(`${n(Number(data?.onTime))} meals scheduled on time.`, `預計準時送達 ${n(Number(data?.onTime))} 份餐點。`)
+    case 'plan-proposed': return Number(data?.bids)
+      ? t(`The vans placed ${n(Number(data?.bids))} bids and swapped stops ${n(Number(data?.trades))} times. ${n(Number(data?.onTime))} meals on time.`,
+        `車隊出價 ${n(Number(data?.bids))} 次、換站 ${n(Number(data?.trades))} 次，${n(Number(data?.onTime))} 份可準時送達。`)
+      : t(`${n(Number(data?.onTime))} meals on time.`, `${n(Number(data?.onTime))} 份可準時送達。`)
     case 'review-rejected': return typeof data?.overBy === 'number'
-      ? t(`Returned: ${overBudget(data.overBy, w)}.`, `退回：${overBudget(data.overBy, w)}。`)
-      : t('Returned: delivery limits were exceeded.', '退回：方案超出配送限制。')
-    case 'review-passed': return t(`Checked ${n(Number(data?.onTime))} on-time meals.`, `已核對 ${n(Number(data?.onTime))} 份準時餐點。`)
+      ? t(`${cash(data.overBy)} over the limit. Back to Planning.`, `這版超出上限 ${cash(data.overBy)}，退回重新規劃。`)
+      : t('This draft breaks a delivery limit. Back to Planning.', '這版超出配送限制，退回重新規劃。')
+    case 'review-passed': return t(`Checked ${n(Number(data?.onTime))} on-time meals.`, `已核對 ${n(Number(data?.onTime))} 份準時送達。`)
     case 'approval-requested': return t(`${n(Number(data?.unmetMeals))} still waiting. Ready for approval.`, `還有 ${n(Number(data?.unmetMeals))} 人等餐，等候核准。`)
     case 'human-required': return t('No safe plan. Change the settings.', '沒有通過審查的方案，請調整設定。')
     default: return t('Delivery report received.', '已收到送餐資訊。')
   }
 }
 
+/** What each station has actually produced so far, read from the recorded events. */
+function stationNotes(events: EngineEvent[], state: DayState, w: Words) {
+  const { t, n, cash } = w
+  const latest = (...types: EngineEvent['type'][]) => events.findLast(event => types.includes(event.type))
+  const report = latest('disruption-applied')
+  const draft = latest('plan-proposed')?.data
+  const verdict = latest('review-rejected', 'review-passed')
+  const final = latest('approval-requested')?.data
+  const over = verdict?.type === 'review-rejected' ? verdict.data.overBy : undefined
+  return [
+    report && disruptionName(report.data.change as Disruption, w, state.snapshot.world.sites),
+    draft && (Number(draft.bids) ? t(`${n(Number(draft.bids))} bids, ${n(Number(draft.trades))} swaps`, `出價 ${n(Number(draft.bids))}、換站 ${n(Number(draft.trades))}`)
+      : t(`${n(Number(draft.onTime))} on time`, `${n(Number(draft.onTime))} 份準時`)),
+    verdict && (verdict.type === 'review-passed' ? t('Within limits', '符合限制')
+      : typeof over === 'number' ? t(`${cash(over)} over`, `超出 ${cash(over)}`) : t('Returned', '退回')),
+    final && t(`${n(Number(final.unmetMeals))} waiting`, `${n(Number(final.unmetMeals))} 人等餐`),
+  ]
+}
 
 type ReviewProps = {
   state: DayState; w: Words; busy: boolean; reduced: boolean; settings: Options; setSettings: (value: Options) => void;
@@ -62,7 +84,7 @@ function PlanMetrics({ plan, w }: { plan: Plan; w: Words }) {
   const { t, n, cash, time } = w
   const arrival = Math.max(...plan.trips.flatMap(trip => trip.stops.map(stop => stop.arrive)))
   return <dl className="gauges">
-    <div><Plate fill={plan.metrics.coverage} size={36} /><dt>{t('On-time meals', '準時餐點')}</dt><dd>{n(plan.metrics.onTime)}</dd></div>
+    <div><Plate fill={plan.metrics.coverage} size={36} /><dt>{t('On-time meals', '準時送達')}</dt><dd>{n(plan.metrics.onTime)}</dd></div>
     <div><Clock3 size={24} /><dt>{t('Last arrival', '最晚抵達')}</dt><dd>{Number.isFinite(arrival) ? time(arrival) : '—'}</dd></div>
     <div><Wallet size={24} /><dt>{t('Estimated cost', '預估費用')}</dt><dd>{cash(plan.metrics.cost)}</dd></div>
   </dl>
@@ -74,31 +96,34 @@ function Tradeoff({ first, revised, state, w, overBy }: {
   const { t, n, cash } = w
   const atReview = { ...state, approved: undefined }
   const original = plateData(atReview, first)
-  const revision = plateData(atReview, revised).map((item, index) => ({ ...item, change: Math.max(0, item.waiting - original[index].waiting) }))
-  const before = original.map((item, index) => ({ ...item, change: revision[index].change }))
+  const revision = plateData(atReview, revised).map((item, index) => ({ ...item, change: item.waiting - original[index].waiting }))
   const increase = plannedWait(revised) - plannedWait(first)
   const saving = first.metrics.cost - revised.metrics.cost
-  const mostAffected = [...revision].filter(item => item.change).sort((a, b) => b.change - a.change).slice(0, 2)
+  const waste = wasted(revised) - wasted(first)
+  const mostAffected = [...revision].filter(item => item.change > 0).sort((a, b) => b.change - a.change).slice(0, 3)
+  const tags = Object.fromEntries(mostAffected.map((item, index) => [item.site.id, 'ABC'[index]]))
   return <section className="panel review-effects" aria-labelledby="effects-title">
     <div className="review-effects-heading"><h2 id="effects-title">{t('What changed between drafts?', '兩版方案差在哪裡？')}</h2>
       {overBy !== undefined && <p>{t('First draft', '第一版')} · {overBudget(overBy, w)}</p>}</div>
     <div className="review-evidence">
-      {[{ plan: first, plates: before, name: t('First draft', '第一版') }, { plan: revised, plates: revision, name: t('Revised draft', '修正版') }]
+      {[{ plan: first, plates: original, name: t('First draft', '第一版') }, { plan: revised, plates: revision, name: t('Revised draft', '修正版') }]
         .map(({ plan, plates, name }) => <figure className="review-map" key={name}>
           <figcaption><strong>{name}</strong><small>{w.waiting(plannedWait(plan))}</small>
             <small className="review-map-metrics"><span>{t(`${n(plan.metrics.onTime)} on time`, `${n(plan.metrics.onTime)} 份準時`)}</span><span>{cash(plan.metrics.cost)}</span></small>
           </figcaption>
-          <Map w={w} world={state.snapshot.world} compact plan={plan} plates={plates} />
+          <Map w={w} world={state.snapshot.world} compact plan={plan} plates={plates} tags={tags} />
         </figure>)}
       <div className="tradeoff-summary">
         <div><span className="tradeoff-icon"><Wallet size={21} />{saving >= 0 ? <ArrowDown size={16} /> : <ArrowUp size={16} />}</span>
           <strong>{cash(Math.abs(saving))}</strong><span>{saving >= 0 ? t('saved', '省下的費用') : t('more in costs', '新增的費用')}</span></div>
         <div className={increase > 0 ? 'tradeoff-waiting' : ''}><span className="tradeoff-icon"><Plate fill={.3} size={24} />{increase >= 0 ? <ArrowUp size={16} /> : <ArrowDown size={16} />}</span>
-          <strong>{n(Math.abs(increase))}</strong><span>{increase >= 0 ? t('more people waiting', '增加的等餐人數') : t('fewer people waiting', '減少的等餐人數')}</span></div>
+          <strong>{n(Math.abs(increase))}</strong><span>{increase >= 0 ? t('more people waiting', '等餐人數增加') : t('fewer people waiting', '等餐人數減少')}</span></div>
+        <div className={waste > 0 ? 'tradeoff-waiting' : ''}><span className="tradeoff-icon"><Trash2 size={21} />{waste >= 0 ? <ArrowUp size={16} /> : <ArrowDown size={16} />}</span>
+          <strong>{n(Math.abs(waste))}</strong><span>{waste >= 0 ? t('more meals thrown away', '多丟掉的餐') : t('fewer meals thrown away', '少丟掉的餐')}</span></div>
       </div>
     </div>
-    {mostAffected.length > 0 && <p>{t('Rings mark sites with more people waiting.', '虛線圈標出等餐人數增加的站點。')}{' '}
-      {mostAffected.map(item => `${siteName(item.site)} +${n(item.change)}`).join(' · ')}</p>}
+    {mostAffected.length > 0 && <div className="review-affected"><span><ChangeMark better={false} />{t('More people waiting', '等餐人數增加')}</span>
+      <ul>{mostAffected.map(item => <li key={item.site.id}><b className="site-tag">{tags[item.site.id]}</b>{siteName(item.site)} <span className="loss">+{n(item.change)}</span></li>)}</ul></div>}
   </section>
 }
 
@@ -137,11 +162,13 @@ function ReviewStory({ state, w, busy, reduced, settings, replan, approve, goDri
   const ready = done && !!proposal && !budgetEdited && !busy
   const canCompare = done && first && reviewed && first !== reviewed && !!returned
   const displayDraft = done ? reviewed ?? draft : draft
+  const notes = stationNotes(prefix, state, w)
+  const choosing = ready && canCompare && raisedLimit !== undefined
   const status = busy ? t('Checking the delivery plan…', '正在檢查送餐方案…')
-    : ready ? t('Ready to dispatch', '可以安排出車')
+    : ready ? choosing ? t('Which plan goes out?', '要用哪一版出車？') : t('Ready to dispatch', '可以出車了')
     : approved ? t('Dispatch approved', '送餐已核准')
     : event?.type === 'human-required' ? t('The plan needs changes', '送餐方案需要調整')
-    : isReturned ? t('Sent back to Planning', '退回規劃站')
+    : isReturned ? t('Sent back to Planning', '退回重新規劃')
     : draftNumber > 0 ? draftNumber === 1 ? t('First draft', '第一版') : t('Revised draft', '修正版')
     : done ? t('No plan to approve yet', '還沒有可核准的方案') : t('Delivery report', '送餐回報')
 
@@ -172,9 +199,10 @@ function ReviewStory({ state, w, busy, reduced, settings, replan, approve, goDri
             <button type="button" className="subtle skip-review" disabled={done} onClick={() => setCursor(end)}><SkipForward size={18} />{t('Skip to review result', '略過播放')}</button>
           </div>}
         </div>
-        <ol className="agent-steps" aria-label={t('Review stations', '審查站點')}>{stages.map(({ key, en, zh }, index) =>
+        <ol className="agent-steps" aria-label={t('Review steps', '審查步驟')}>{stages.map(({ key, en, zh }, index) =>
           <li key={key} aria-current={index === active ? 'step' : undefined} className={index === active ? 'active-agent' : undefined}>
             <Workstation stage={index} /><strong>{t(en, zh)}</strong>
+            {notes[index] && <small className={index === 2 && isReturned ? 'loss' : undefined}>{notes[index]}</small>}
           </li>)}</ol>
         <div className="handoff-track" aria-hidden="true"><div className={isReturned ? 'handoff-card returned' : 'handoff-card'}
           style={{ left: `${active * 25 + 12.5}%` }}>
@@ -184,8 +212,7 @@ function ReviewStory({ state, w, busy, reduced, settings, replan, approve, goDri
         </div></div>
         {isReturned && <p className="return-stamp">{typeof returned?.data.overBy === 'number'
           ? overBudget(returned.data.overBy, w) : t('Returned for changes', '退回修改')}</p>}
-        <p className="handoff-message" data-phase={event?.type}>{event?.type === 'review-rejected'
-          ? t('Review sends the draft back to Planning.', '審查站將這版方案退回規劃站。')
+        <p className="handoff-message" data-phase={event?.type}>{approved ? t('Approved. The drivers can go.', '已核准，司機可以出發了。') : event?.type === 'review-rejected' && typeof event.data.overBy === 'number' ? t('Back to Planning.', '退回重新規劃。')
           : event ? message(event, w) : t('Review a plan to see the handoff.', '開始審查後，就能看到方案交接。')}</p>
         {done && events.length > 0 && <details className="event-history"><summary>{t('Read the handoff', '查看交接紀錄')}</summary>
           <ol>{events.map(item => <li key={item.seq}>{message(item, w)}</li>)}</ol></details>}
@@ -193,17 +220,24 @@ function ReviewStory({ state, w, busy, reduced, settings, replan, approve, goDri
       <section className="panel review-summary" aria-labelledby="dispatch-title">
         <span className="map-kicker">{w.rule(settings.policy)}</span>
         <h2 id="dispatch-title">{status}</h2>
-        {displayDraft && <><PlanMetrics plan={displayDraft} w={w} /><p>{w.waiting(approved ? plateData(state, displayDraft).reduce((sum, item) => sum + item.waiting, 0) : plannedWait(displayDraft))}</p></>}
-        {settings.dailyBudget !== undefined && <p className="review-budget-note">{t(`Demo budget: ${cash(settings.dailyBudget)} CAD`, `示範預算：${cash(settings.dailyBudget)} 加幣`)}</p>}
-        {ready && proposal && <>
-          <button type="button" className="primary" onClick={() => approve(proposal.taskId)}>
-            {canCompare ? t('Approve revised dispatch', '核准修正版') : t('Approve dispatch', '核准送餐')} <Check size={19} /></button>
-          {raisedLimit !== undefined && <button type="button" className="subtle" onClick={() => replan(raisedLimit)}>
-            {t(`Raise limit to ${cash(raisedLimit)} to fit the first draft`, `提高上限至 ${cash(raisedLimit)}，讓第一版符合預算`)}</button>}
-        </>}
+        {displayDraft && !choosing && <><PlanMetrics plan={displayDraft} w={w} /><p>{w.waiting(approved ? plateData(state, displayDraft).reduce((sum, item) => sum + item.waiting, 0) : plannedWait(displayDraft))}</p></>}
+        {choosing && <div className="choices" role="group" aria-label={t('Your decision', '你的決定')}>
+          {[{ plan: proposal.plan, label: t('Approve the revised plan', '核准修正版'), act: () => approve(proposal.taskId) },
+            { plan: first, label: t(`Raise the limit to ${cash(raisedLimit)}, use the first draft`, `上限提高到 ${cash(raisedLimit)}，改用第一版`), act: () => replan(raisedLimit) }]
+            .map(({ plan, label, act }) => <button type="button" className="choice" key={label} onClick={act}>
+              <span className="choice-label">{label}</span>
+              <Plate fill={plan.metrics.coverage} size={44} />
+              <span className="choice-wait"><b>{n(plannedWait(plan))}</b> {t('people wait', '人等餐')}</span>
+              <span className="choice-detail"><Trash2 size={16} aria-hidden="true" />{t(`${n(wasted(plan))} meals thrown away`, `丟掉 ${n(wasted(plan))} 份餐`)}</span>
+              <span className="choice-detail"><Wallet size={16} aria-hidden="true" />{t(`Costs ${cash(plan.metrics.cost)}`, `費用 ${cash(plan.metrics.cost)}`)}</span>
+            </button>)}
+        </div>}
+        {settings.dailyBudget !== undefined && <p className="review-budget-note">{t(`Spending limit ${cash(settings.dailyBudget)}.`, `支出上限 ${cash(settings.dailyBudget)}。`)}{settings.dailyBudget === demoBudget &&
+          t(' Set low for this demo, so you can watch Review return a plan. It is not a real food bank’s budget.', '這是刻意設低的示範值，用來展示審查退回，不是食物銀行的真實預算。')}</p>}
+        {ready && !choosing && <button type="button" className="primary" onClick={() => approve(proposal.taskId)}>{t('Approve dispatch', '核准送餐')} <Check size={19} /></button>}
         {done && approved && !budgetEdited && <button type="button" className="primary" onClick={goDrive}>{t('Open driver view', '開啟司機畫面')} <ArrowRight size={19} /></button>}
         {done && !ready && (!approved || budgetEdited) && <>
-          <button type="button" className="primary" disabled={busy} onClick={() => replan()}>{t('Review a plan', '審查送餐方案')} <ArrowRight size={19} /></button>
+          <button type="button" className="primary" disabled={busy} onClick={() => replan()}>{!reviewed && state.snapshot.effects.length ? t('Replan delivery', '重新規劃送餐') : t('Review a plan', '審查送餐方案')} <ArrowRight size={19} /></button>
           {!reviewed && <button type="button" className="subtle" onClick={goCompare}>{t('Compare sharing rules', '比較分配規則')}</button>}
         </>}
       </section>
@@ -222,7 +256,7 @@ export default function Review(props: ReviewProps) {
   const budget = settings.dailyBudget
   return <>
     <header className="page-heading"><div><h1 id="page-title" tabIndex={-1}>{t('Review dispatch', '審查送餐方案')}</h1>
-      <p>{t('Follow the handoff and choose a plan.', '查看各站的審查結果，再選擇送餐方案。')}</p></div></header>
+      <p>{t('Watch the plan get checked, then decide.', '看方案怎麼被審查，再決定要不要出車。')}</p></div></header>
     <ReviewStory key={task ?? 'empty'} {...props} events={events} />
     <details className="panel configuration"><summary><Wallet size={18} />{t('Daily spending limit', '每日支出上限')} · {budget === undefined ? t('No limit', '無上限') : cash(budget)}</summary>
       <div className="settings-body">

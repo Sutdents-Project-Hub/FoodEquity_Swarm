@@ -1,115 +1,238 @@
 import { useEffect, useState } from 'react'
-import { BarChart3, ChevronRight } from 'lucide-react'
-import { loadExperimentSummary } from '../data/experiment'
-import type { ExperimentSummary } from '../data/experiment'
+import type { ReactNode } from 'react'
+import { Info } from 'lucide-react'
+import { loadExperimentSummary, loadSmallCases } from '../data/experiment'
+import type { Band, ExperimentSummary, SmallCases } from '../data/experiment'
 import type { Policy, Routing } from '../engine'
+import { demoRule } from '../engine/parameters'
+import { lowIncomeNote } from './format'
 import type { Words } from './format'
 import { Plate } from './Illustrations'
 
-type Topic = 'reach' | 'cost' | 'backup'
+type Topic = 'rules' | 'reach' | 'waste' | 'cost' | 'backup' | 'best'
+type Evidence = { summary: ExperimentSummary; cases: SmallCases }
 const policies = ['equal', 'low-income', 'welfare'] as const
 const methods = ['fixed', 'central', 'swarm'] as const
+const key = (policy: Policy, method: Routing) => `four-vans/${policy}/${method}`
 
-function Evidence({ summary, w }: { summary: ExperimentSummary; w: Words }) {
-  const { t, n, pct, cash, rule, routing } = w
-  const [topic, setTopic] = useState<Topic>('reach')
-  const [policy, setPolicy] = useState<Policy>('equal')
-  const questions = {
-    reach: t('Does replanning reach more people?', '重新規劃能多送多少餐？'),
-    cost: t('What does it cost?', '送餐要花多少錢？'),
-    backup: t('What can a fifth van do?', '多一輛車能幫多少忙？'),
-  }
-  const topics = { reach: t('On-time reach', '準時送達'), cost: t('Cost', '成本'), backup: t('Fifth van', '第五輛車') }
-  const key = (method: Routing) => `four-vans/${policy}/${method}`
-  const unit = topic === 'reach' ? t('On-time meals per day', '每天準時送達份數')
-    : topic === 'cost' ? t('Cost per on-time meal (CAD)', '每份準時餐點的成本（加幣）')
-    : t('Extra on-time meals per day', '每天多送達的準時餐點')
-  const rows = methods.map(method => {
-    const metric = summary.byCombination[key(method)]
-    const extra = summary.backup.find(item => item.comparison.reference === key(method))
-    return { method, metric, extra, band: topic === 'reach' ? metric.onTime : topic === 'cost' ? metric.costPerOnTimeMeal :
-      extra?.comparison.differences.onTime }
-  })
-  const format = topic === 'cost' ? cash : (v: number) => n(v, 1)
-  const maximum = Math.max(1, ...rows.map(row => row.band?.ci95?.[1] ?? row.band?.mean ?? 0))
-  const pair = summary.routingComparisons.find(item => item.reference === key('central') && item.comparison === key('swarm'))
-  const gap = pair?.differences.onTime.mean
-  const additional = summary.routingComparisons.find(item => item.reference === key('fixed') && item.comparison === key('swarm'))?.differences.onTime.mean
-  const central = summary.byCombination[key('central')].onTime.mean
-  const swarm = summary.byCombination[key('swarm')].onTime.mean
-  const ratio = central && swarm !== null ? swarm / central : undefined
-  const takeaway = topic === 'backup' ? t('The extra van adds capacity when routes can change.', '能調整路線時，多一輛車可增加配送量。')
-    : t('These averages include the cost of time on the road.', '平均成本已計入車輛在路上的時間。')
-  const unavailable = t('Unavailable', '無資料')
+/** The interval decides the wording: when it includes zero, the days do not show a difference. */
+const clear = (band?: Band) => !!band?.ci95 && (band.ci95[0] > 0 || band.ci95[1] < 0)
+const flip = (band?: Band): Band | undefined => band && {
+  mean: band.mean === null ? null : -band.mean, ci95: band.ci95 && [-band.ci95[1], -band.ci95[0]],
+}
+
+function DataTable({ caption, head, rows }: { caption: string; head: string[]; rows: ReactNode[][] }) {
+  return <div className="table-scroll"><table><caption>{caption}</caption>
+    <thead><tr>{head.map(cell => <th key={cell} scope="col">{cell}</th>)}</tr></thead>
+    <tbody>{rows.map((cells, row) => <tr key={row}>{cells.map((cell, index) => index ? <td key={index}>{cell}</td> : <th key={index} scope="row">{cell}</th>)}</tr>)}</tbody>
+  </table></div>
+}
+
+/** One difference from the paired days. Better and worse results get the same size and place. */
+function Difference({ band, format, tell, none, w }: {
+  band?: Band; format: (value: number) => string; tell: (amount: string, fewer: boolean) => [string, string]; none: string; w: Words;
+}) {
+  const { t } = w
+  if (band?.mean == null) return null
+  // "115 fewer" already says which way it went. A sign appears only when the interval crosses zero.
+  const certain = clear(band)
+  const fewer = band.mean < 0
+  const signed = (value: number) => certain ? format(Math.abs(value)) : `${value < 0 ? '−' : '+'}${format(Math.abs(value))}`
+  const range = band.ci95 && (certain && fewer ? [...band.ci95].reverse() : band.ci95)
+  const [headline, label] = certain ? tell(signed(band.mean), fewer) : [signed(band.mean), none]
+  return <div className="difference" data-tone={certain ? fewer ? 'better' : 'worse' : 'even'}>
+    <strong>{headline}</strong>
+    <span>{label}</span>
+    {range && <small>{t('95% interval', '95% 信賴區間')} {range.map(signed).join(t(' to ', ' 到 '))}</small>}
+  </div>
+}
+
+function HundredDots({ waiting }: { waiting: number }) {
+  return <svg className="hundred" aria-hidden="true" viewBox="0 0 240 60">{Array.from({ length: 100 }, (_, index) =>
+    <circle key={index} cx={index % 20 * 12 + 6} cy={Math.floor(index / 20) * 12 + 6} r="4.6" fill={index < 100 - waiting ? '#336b62' : '#f2b85f'} stroke="#1f3640" strokeWidth=".9" />)}</svg>
+}
+
+function Rules({ summary, w }: { summary: ExperimentSummary; w: Words }) {
+  const { t, n, pct, rule, routing } = w
+  const rows = policies.map(policy => ({ policy, metric: summary.byCombination[key(policy, 'swarm')],
+    total: summary.policyComparisons.find(item => item.reference === key('equal', 'swarm') && item.comparison === key(policy, 'swarm'))?.differences.onTime }))
+  const reached = [...rows].sort((a, b) => (b.metric.lowIncomeCoverage.mean ?? 0) - (a.metric.lowIncomeCoverage.mean ?? 0))[0]
+  const equal = rows[0].metric.lowIncomeCoverage.mean ?? 0
   return <>
-    <div className="results-controls">
-      <div className="segmented" role="group" aria-label={t('Results question', '結果問題')}>
-        {(Object.keys(questions) as Topic[]).map(item => <button type="button" key={item} aria-pressed={topic === item} onClick={() => setTopic(item)}>{topics[item]}</button>)}
-      </div>
-      <label>{t('Sharing rule', '分配規則')}<select value={policy} onChange={event => setPolicy(event.currentTarget.value as Policy)}>
-        {policies.map(item => <option key={item} value={item}>{rule(item)}</option>)}
-      </select></label>
+    <p className="results-lead">{t(`“${rule(reached.policy)}” meets ${pct(reached.metric.lowIncomeCoverage.mean ?? 0)} of low-income need, against ${pct(equal)} with “${rule('equal')}”.`,
+      `「${rule(reached.policy)}」滿足 ${pct(reached.metric.lowIncomeCoverage.mean ?? 0)} 的低收入需求，「${rule('equal')}」是 ${pct(equal)}。`)}</p>
+    <div className="rule-cards">{rows.map(({ policy, metric, total }) => {
+      const waiting = 1 - (metric.lowIncomeCoverage.mean ?? 0)
+      return <article key={policy}>
+        <h3>{rule(policy)}</h3>
+        <HundredDots waiting={Math.round(waiting * 100)} />
+        <p><strong>{pct(waiting)}</strong> {t('of low-income need still waiting', '的低收入需求還在等')}</p>
+        <p className="rule-total">{t('', '每天準時送達 ')}<b>{n(metric.onTime.mean ?? 0, 1)}</b> {t('meals on time a day', '份')}
+          {policy !== 'equal' && total?.mean != null && <small>{clear(total)
+            ? t(`${total.mean > 0 ? '+' : '−'}${n(Math.abs(total.mean), 1)} against “${rule('equal')}”`, `和「${rule('equal')}」相比 ${total.mean > 0 ? '+' : '−'}${n(Math.abs(total.mean), 1)}`)
+            : t(`No clear difference from “${rule('equal')}”`, `和「${rule('equal')}」看不出差別`)}
+            {total.ci95 && ` (${total.ci95.map(value => n(value, 1).replace('-', '−')).join(t(' to ', ' 到 '))})`}</small>}</p>
+      </article>
+    })}</div>
+    <Caveats items={[t('Each dot is one in every 100 low-income requests. Numbers in brackets are 95% intervals.', '每個圓點代表每 100 份低收入需求中的 1 份。括號內是 95% 信賴區間。'), lowIncomeNote(w)]} />
+    <details><summary>{t('Open the data', '查看資料表')}</summary>
+      <DataTable caption={t(`Means over ${n(summary.days)} simulated days, ${routing('swarm')}`, `${n(summary.days)} 天模擬平均，${routing('swarm')}`)}
+        head={[t('Rule', '規則'), t('Low-income need met', '低收入需求滿足率'), t('95% interval', '95% 信賴區間'), t('On-time meals per day', '每天準時送達'), t('95% interval, meals', '95% 信賴區間（份數）')]}
+        rows={rows.map(({ policy, metric }) => [rule(policy), pct(metric.lowIncomeCoverage.mean ?? 0), metric.lowIncomeCoverage.ci95?.map(pct).join(' – '),
+          n(metric.onTime.mean ?? 0, 1), metric.onTime.ci95?.map(value => n(value, 1)).join(' – ')])} />
+    </details>
+  </>
+}
+
+function Caveats({ items }: { items: (string | false | undefined)[] }) {
+  return <ul className="caveats">{items.filter(Boolean).map(item => <li key={String(item)}><Info size={17} aria-hidden="true" /><span>{item}</span></li>)}</ul>
+}
+
+function Bars({ rows, tone }: { rows: { label: string; value: number | null | undefined; text: string; of?: number }[]; tone: string }) {
+  const most = Math.max(...rows.map(row => row.of ?? row.value ?? 0), 0) || 1
+  return <div className={`bar-chart ${tone}`} aria-hidden="true">{rows.map(({ label, value, text, of }) => <div className="bar-row" key={label}>
+    <span className="bar-label">{label}</span>
+    <span className="bar-rail" style={of ? { width: `${of / most * 100}%` } : undefined}><i style={{ width: `${Math.max(0, value ?? 0) / (of ?? most) * 100}%` }} /></span>
+    <strong>{text}</strong>
+  </div>)}</div>
+}
+
+function Methods({ summary, topic, policy, w }: { summary: ExperimentSummary; topic: 'reach' | 'waste' | 'cost' | 'backup'; policy: Policy; w: Words }) {
+  const { t, n, pct, cash, routing, locale } = w
+  const unavailable = t('Unavailable', '無資料')
+  const perMeal = (value: number) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol',
+    minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(value)
+  const one = (value: number) => new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value)
+  const format = topic === 'cost' ? perMeal : one
+  const rows = methods.map(method => {
+    const metric = summary.byCombination[key(policy, method)]
+    const extra = summary.backup.find(item => item.comparison.reference === key(policy, method))
+    const band = topic === 'reach' ? metric.onTime : topic === 'waste' ? metric.discarded : topic === 'cost' ? metric.costPerOnTimeMeal : extra?.comparison.differences.onTime
+    const value = topic === 'reach' ? (metric.requested.mean ?? 0) - (metric.onTime.mean ?? 0) : band?.mean
+    return { method, metric, extra, band, value }
+  })
+  const between = (reference: Routing, rule = policy) =>
+    summary.routingComparisons.find(item => item.reference === key(rule, reference) && item.comparison === key(rule, 'swarm'))?.differences
+  const measure = (reference: Routing) => {
+    const differences = between(reference)
+    // Everyone not reached on time is still waiting, so the two counts move by the same amount.
+    return topic === 'reach' ? flip(differences?.onTime) : topic === 'waste' ? flip(differences?.onTime) : differences?.costPerOnTimeMeal
+  }
+  const lag = policies.map(rule => between('central', rule)?.onTime)
+  const behind = lag.every(band => clear(band) && (band?.mean ?? 0) < 0) ? lag.map(band => -(band?.mean ?? 0)) : undefined
+  const unit = { reach: t('People still waiting per day', '每天還在等餐的人數'), waste: t('Meals thrown away per day', '每天丟掉的餐'),
+    cost: t('Cost per on-time meal', '每份準時送達的成本'), backup: t('Extra on-time meals per day', '每天多送達的份數') }[topic]
+  const tell = (method: Routing) => (amount: string, fewer: boolean): [string, string] => {
+    const [less, more, measured, count] = {
+      reach: ['fewer people waiting a day than', 'more people waiting a day than', '每天等餐人數', '人'],
+      waste: ['fewer meals thrown away a day than', 'more meals thrown away a day than', '每天丟掉的餐', '份'],
+      cost: ['cheaper per meal than', 'more per meal than', '每份成本', ''],
+      backup: ['', '', '', ''],
+    }[topic]
+    return [t(amount, `${fewer ? '少' : '多'} ${amount}${count && ` ${count}`}`),
+      t(`${fewer ? less : more} ${routing(method).toLowerCase()}`, `${measured}，和${routing(method)}相比`)]
+  }
+  const team = rows.find(row => row.method === 'swarm')
+  const helped = rows.filter(row => row.method !== 'fixed' && row.extra).map(row => ({ method: row.method, days: summary.days - row.extra!.daysWithoutGain.length }))
+  return <>
+    <h3 className="lead-method">{topic === 'backup' ? t('A fifth van with van teamwork', '車隊協作再加一輛車') : routing('swarm')}</h3>
+    {topic === 'backup' ? <div className="differences">
+      <div className="difference"><strong>+{one(team?.extra?.comparison.differences.onTime.mean ?? 0)}{t('', ' 份')}</strong><span>{t('extra meals on time a day', '每天多準時送達')}</span></div>
+      <div className="difference"><strong>{cash(team?.extra?.extraCostPerExtraMeal.mean ?? 0)}</strong><span>{t(`for each extra meal, against ${cash(team?.metric.costPerOnTimeMeal.mean ?? 0)} for an average one`,
+        `每多送一份的成本，平均一份是 ${cash(team?.metric.costPerOnTimeMeal.mean ?? 0)}`)}</span></div>
+    </div> : <div className="differences">{(['fixed', 'central'] as const).map(method => <Difference key={method} w={w} band={measure(method)} format={format} tell={tell(method)}
+      none={t(`No clear difference from ${routing(method).toLowerCase()}`, `和${routing(method)}看不出差別`)} />)}</div>}
+    <p className="chart-title">{unit}</p>
+    <Bars tone={topic} rows={rows.map(({ method, value }) => ({ label: routing(method), value, text: value == null ? '—' : format(value) }))} />
+    <Caveats items={[
+      (topic === 'reach' || topic === 'waste') && t('Fixed morning routes hardly react: a van only adds a missed stop close to its last one. A real dispatcher would move more stops by phone, so the true gain would be smaller.',
+        '「固定早班路線」幾乎不應變，只會順路補送最後一站附近漏掉的站點。實際上調度員會打電話改派更多站點，所以真正的改善會比較小。'),
+      topic === 'reach' && behind && t(`Under every rule, central planning gets ${one(Math.min(...behind))} to ${one(Math.max(...behind))} more meals out on time a day than van teamwork.`,
+        `三種規則下，集中規劃每天都比車隊協作多準時送達 ${one(Math.min(...behind))} 到 ${one(Math.max(...behind))} 份。`),
+      topic === 'cost' && t('Vehicle and driver time only. Food, warehouse and staff costs are not included.', '只算車輛和司機工時，不含食材、倉儲和人事費用。'),
+      topic === 'backup' && t(`It helped on ${helped.map(item => `${n(item.days)} of ${n(summary.days)} days with ${routing(item.method).toLowerCase()}`).join(' and ')}. On the other days it added nothing.`,
+        `${n(summary.days)} 天中，${helped.map(item => `${routing(item.method)}有 ${n(item.days)} 天`).join('、')}多送到餐，其餘日子沒有幫助。`),
+      topic === 'backup' && t('Fixed morning routes give the extra van no stops, so it adds nothing there by design.', '固定早班路線不會派站點給這輛車，所以本來就是 0。'),
+    ]} />
+    <details><summary>{t('Open the data', '查看資料表')}</summary>
+      <DataTable caption={t(`Means over ${n(summary.days)} simulated days, ${w.rule(policy)}`, `${n(summary.days)} 天模擬平均，${w.rule(policy)}`)}
+        head={[t('Routes', '路線'), unit, ...(topic === 'reach' ? [t('On-time meals per day', '每天準時送達')] : []),
+          topic === 'reach' ? t('95% interval, meals', '95% 信賴區間（份數）') : t('95% interval', '95% 信賴區間'),
+          topic === 'backup' ? t('Cost per extra meal', '每多送一份的成本') : t('Low-income need met', '低收入需求滿足率')]}
+        rows={rows.map(({ method, metric, band, extra, value }) => [routing(method), value == null ? unavailable : format(value),
+          ...(topic === 'reach' ? [one(metric.onTime.mean ?? 0)] : []), band?.ci95 ? band.ci95.map(format).join(' – ') : unavailable,
+          topic === 'backup' ? extra?.extraCostPerExtraMeal.mean == null ? unavailable : cash(extra.extraCostPerExtraMeal.mean)
+            : metric.lowIncomeCoverage.mean == null ? unavailable : pct(metric.lowIncomeCoverage.mean)])} />
+    </details>
+  </>
+}
+
+function BestPossible({ cases, w }: { cases: SmallCases; w: Words }) {
+  const { t, n, routing } = w
+  const result = (item: SmallCases[number], method: Routing) => item.results.find(entry => entry.routing === method)!
+  const shortfalls = (method: Routing) => cases.map(item => n(result(item, method).mealGap))
+  const gaps = (method: Routing) => t(new Intl.ListFormat('en-CA').format(shortfalls(method)), shortfalls(method).join('、'))
+  return <>
+    <p className="results-lead">{t(`Van teamwork fell ${gaps('swarm')} meals short of the best plan. Central planning fell ${gaps('central')} short.`,
+      `和最佳方案相比，車隊協作分別少送 ${gaps('swarm')} 份，集中規劃少送 ${gaps('central')} 份。`)}</p>
+    <div className="case-cards">{cases.map(item => <article key={item.seed}>
+      <h3>{t(`${n(item.sites)} sites`, `${n(item.sites)} 站`)}</h3>
+      <Bars tone="best" rows={[{ label: t('Best possible', '最佳方案'), value: item.optimum.meals, of: item.optimum.meals, text: n(item.optimum.meals) },
+        ...methods.map(method => ({ label: routing(method), value: result(item, method).meals, of: item.optimum.meals, text: n(result(item, method).meals) }))]} />
+    </article>)}</div>
+    <Caveats items={[t(`Only ${n(cases.length)} tiny days are small enough to try every plan. Full days have no known best answer.`,
+      `只有 ${n(cases.length)} 個很小的案例能把所有方案試完，完整的一天沒有已知的最佳解。`)]} />
+    <details><summary>{t('Open the data', '查看資料表')}</summary>
+      <DataTable caption={t('On-time meals in cases checked against every possible plan', '逐一試過所有方案的小案例，準時送達份數')}
+        head={[t('Case', '案例'), t('Best possible', '最佳方案'), ...methods.map(method => routing(method))]}
+        rows={cases.map(item => [t(`${n(item.sites)} sites`, `${n(item.sites)} 站`), n(item.optimum.meals), ...methods.map(method => n(result(item, method).meals))])} />
+    </details>
+  </>
+}
+
+function Report({ evidence: { summary, cases }, w }: { evidence: Evidence; w: Words }) {
+  const { t, rule } = w
+  const [topic, setTopic] = useState<Topic>('rules')
+  const [policy, setPolicy] = useState<Policy>(demoRule.policy)
+  const topics: Record<Topic, [string, string]> = {
+    rules: [t('Fairness', '公平'), t('Who does each rule reach?', '每種規則照顧到誰？')],
+    reach: [t('Waiting', '等餐'), t('How many people still wait each day?', '每天還有多少人在等？')],
+    waste: [t('Waste', '浪費'), t('How much food is thrown away?', '會丟掉多少餐？')],
+    cost: [t('Cost', '成本'), t('What does a meal cost to deliver?', '送一份餐要多少錢？')],
+    backup: [t('Fifth van', '第五輛車'), t('Is a fifth van worth it?', '多一輛車划算嗎？')],
+    best: [t('Best possible', '最佳解'), t('How close is it to the best possible plan?', '離最佳方案還有多遠？')],
+  }
+  return <>
+    <div className="segmented" role="group" aria-label={t('Results question', '結果問題')}>
+      {(Object.keys(topics) as Topic[]).map(item => <button type="button" key={item} aria-pressed={topic === item} onClick={() => setTopic(item)}>{topics[item][0]}</button>)}
     </div>
     <section className="panel evidence" aria-labelledby="question-title">
-      <div className="section-top"><h2 id="question-title">{questions[topic]}</h2><span>{unit}</span></div>
-      {topic === 'reach' && additional != null && <div className="results-story">
-        <div className="extra-meals"><Plate fill={1} size={42} /><strong>{additional >= 0 ? '+' : '−'}{n(Math.abs(additional), 1)}</strong>
-          <span>{t('on-time meals/day vs original routes', '每天準時餐點與原路線之差')}</span></div>
-        <p>{additional >= 0
-          ? t(`With four vans, teamwork replanning delivered ${n(additional, 1)} more meals on time per day than keeping the original routes.`,
-            `同樣用四輛車，車隊協作重新規劃，平均每天比沿用原路線多準時送達 ${n(additional, 1)} 份餐點。`)
-          : t(`With four vans, teamwork replanning delivered ${n(-additional, 1)} fewer meals on time per day than keeping the original routes.`,
-            `同樣用四輛車，車隊協作重新規劃，平均每天比沿用原路線少準時送達 ${n(-additional, 1)} 份餐點。`)}</p>
-        {typeof gap === 'number' && ratio !== undefined && <p>{gap <= 0
-          ? t(`Teamwork reached ${pct(ratio)} of central planning’s on-time total, averaging ${n(-gap, 1)} fewer meals per day.`,
-            `車隊協作的準時餐點約為集中規劃的 ${pct(ratio)}，平均每天少 ${n(-gap, 1)} 份。`)
-          : t(`Teamwork reached ${pct(ratio)} of central planning’s on-time total, averaging ${n(gap, 1)} more meals per day.`,
-            `車隊協作的準時餐點約為集中規劃的 ${pct(ratio)}，平均每天多 ${n(gap, 1)} 份。`)}</p>}
-      </div>}
-      <div className="bar-chart" aria-hidden="true">{rows.map(({ method, metric, band }) => {
-        const value = band?.mean ?? 0
-        return <div className="bar-row" key={method}>
-          <span className="bar-label"><Plate fill={metric.coverage.mean ?? 0} size={38} />{routing(method)}</span>
-          <span className="bar-rail"><svg viewBox="0 0 100 12" preserveAspectRatio="none">
-            <rect width={Math.max(0, value) / maximum * 100} height="12" rx="1.8" fill={method === 'central' ? '#336b62' : method === 'swarm' ? '#554778' : '#516c82'} />
-          </svg></span>
-          <strong>{band?.mean === null || band?.mean === undefined ? '—' : format(value)}</strong>
-        </div>
-      })}</div>
-      {topic !== 'reach' && <p className="takeaway"><BarChart3 size={20} />{takeaway}</p>}
-      <details><summary>{t('Open the data', '查看資料表')} <ChevronRight size={18} /></summary>
-        <table><caption>{t(`Means over ${n(summary.days)} simulated days`, `${n(summary.days)} 天的模擬平均值`)}</caption>
-          <thead><tr><th scope="col">{t('Routes', '路線')}</th><th scope="col">{unit}</th>
-            <th scope="col">{t('95% interval', '95% 信賴區間')}</th>
-            <th scope="col">{topic === 'backup' ? t('Cost per extra meal', '每多送一份的成本') : t('Low-income coverage', '低收入需求滿足率')}</th></tr></thead>
-          <tbody>{rows.map(({ method, metric, band, extra }) => <tr key={method}><th scope="row">{routing(method)}</th>
-            <td>{band?.mean == null ? unavailable : format(band.mean)}</td>
-            <td>{band?.ci95 ? band.ci95.map(format).join(' – ') : unavailable}</td>
-            <td>{topic === 'backup' ? extra?.extraCostPerExtraMeal.mean == null ? unavailable : cash(extra.extraCostPerExtraMeal.mean)
-              : metric.lowIncomeCoverage.mean == null ? unavailable : pct(metric.lowIncomeCoverage.mean)}</td>
-          </tr>)}</tbody>
-        </table>
-      </details>
+      <div className="section-top"><h2 id="question-title">{topics[topic][1]}</h2>
+        {topic !== 'rules' && topic !== 'best' && <label className="rule-picker">{t('Sharing rule', '分配規則')}<select value={policy} onChange={event => setPolicy(event.currentTarget.value as Policy)}>
+          {policies.map(item => <option key={item} value={item}>{rule(item)}</option>)}
+        </select></label>}</div>
+      <div className="results-story">{topic === 'rules' ? <Rules summary={summary} w={w} /> : topic === 'best' ? <BestPossible cases={cases} w={w} />
+        : <Methods summary={summary} topic={topic} policy={policy} w={w} />}</div>
     </section>
   </>
 }
 
 export default function Results({ w }: { w: Words }) {
   const { t, n } = w
-  const [summary, setSummary] = useState<ExperimentSummary>()
+  const [evidence, setEvidence] = useState<Evidence>()
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let active = true
-    void loadExperimentSummary().then(data => { if (active) setSummary(data) })
+    void Promise.all([loadExperimentSummary(), loadSmallCases()]).then(([summary, cases]) => { if (active) setEvidence({ summary, cases }) })
       .catch(() => { if (active) setError(true) })
     return () => { active = false }
   }, [attempt])
   return <>
-    <header className="page-heading"><div><h1 id="page-title" tabIndex={-1}>{t('Delivery results', '送餐模擬結果')}</h1>
-      <p>{summary ? t(`Compare reach and cost across ${n(summary.days)} simulated delivery days.`, `比較 ${n(summary.days)} 天模擬送餐的準時份數與成本。`)
-        : t('Compare who gets meals and what each route costs.', '比較各種路線能送多少餐、要花多少錢。')}</p></div></header>
-    {summary ? <Evidence summary={summary} w={w} /> : <section className="panel empty">
+    <header className="page-heading"><div><h1 id="page-title" tabIndex={-1}>{t('Does it hold up?', '換成很多天，還成立嗎？')}</h1>
+      <p>{evidence ? t(`${n(evidence.summary.days)} simulated days, each with one or two setbacks.`, `模擬 ${n(evidence.summary.days)} 天，每天都有一到兩個突發狀況。`)
+        : t('Averages over many simulated days.', '多天模擬的平均結果。')}</p></div></header>
+    {evidence ? <Report evidence={evidence} w={w} /> : <section className="panel empty">
       <Plate fill={.6} size={80} />
       {error ? <><p role="alert">{t('Recorded results could not load.', '無法載入模擬紀錄。')}</p>
         <button type="button" className="primary" onClick={() => { setError(false); setAttempt(value => value + 1) }}>{t('Try again', '重試')}</button></>

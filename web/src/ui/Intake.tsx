@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, MessageSquareText, Send } from 'lucide-react'
 import { intakeResultSchema, parseIntake } from '../engine/intake'
-import type { IntakeContext, IntakeResult } from '../engine/intake'
+import type { IntakeContext, Reading } from '../engine/intake'
 import type { Disruption, World } from '../engine'
 import { disruptionName } from './format'
 import type { Words } from './format'
+import { Illustration } from './Illustrations'
 
-const examples = [
-  'reefer on the second truck just died, guy says maybe forty minutes',
-  '冷藏車掛了，第二台，修好大概要四十分',
-]
+const english = 'reefer on the second truck just died, guy says maybe forty minutes'
+const chinese = '冷藏車掛了，第二台，修好大概要四十分'
 
 function modelName(model: string) {
   return model === 'gpt-6-luna' ? 'GPT-6 Luna' : model
@@ -19,9 +18,10 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
   const { t, n } = w
   const [message, setMessage] = useState('')
   const [capability, setCapability] = useState<string>()
-  const [read, setRead] = useState<{ result: IntakeResult; model?: string; approximate: boolean }>()
+  const [read, setRead] = useState<{ result: Reading; model?: string; approximate: boolean }>()
   const [reading, setReading] = useState(false)
   const outstanding = useRef<AbortController | null>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     const controller = new AbortController()
     void fetch('/api/intake', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]) })
@@ -44,7 +44,7 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
     setRead(undefined)
   }
 
-  async function check() {
+  async function check(message: string) {
     cancel()
     setRead(undefined)
     const context: IntakeContext = {
@@ -85,27 +85,48 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
   const count = change && 'minutes' in change ? change.minutes : undefined
   const source = read?.model ? t(`Read by ${modelName(read.model)}`, `由 ${modelName(read.model)} 讀取`)
     : t('Read by built-in rules', '由內建規則讀取')
-  return <div className="intake">
-    <div className="intake-examples" aria-label={t('Example reports', '回報範例')} role="group">
-      {[...examples, t('The van is having trouble', '車子好像有狀況')].map((example, index) => <button type="button" className="subtle" key={example} onClick={() => edit(example)}>
-        {index === 0 ? t('Casual English', '口語英文') : index === 1 ? t('Casual Chinese', '口語中文') : t('Missing details', '資訊不足')}
-      </button>)}
-    </div>
-    <form onSubmit={event => { event.preventDefault(); void check() }}>
-      <label>{t('What changed?', '發生什麼變化？')}
-        <input required value={message} maxLength={500} placeholder={t('Van 2 broke down, 40 minutes', '2 號車故障，需 40 分鐘修理')}
-          aria-describedby={capability ? 'intake-disclosure' : undefined} onChange={event => edit(event.currentTarget.value)} />
-      </label>
-      <button type="submit" className="subtle" disabled={reading}>{t('Check message', '確認訊息內容')}</button>
-      {reading && <button type="button" className="subtle" onClick={cancel}>{t('Cancel reading', '取消讀取')}</button>}
+  const vague = t('The van is having trouble', '車子好像有狀況')
+  const examples = w.locale === 'en-CA' ? [english, vague, chinese] : [chinese, vague, english]
+  const answer = (choice: Disruption, choices: Disruption[]) => choices.length > 1 && 'vanId' in choice ? w.van(choice.vanId)
+    : 'minutes' in choice && choice.minutes ? t(`Yes, ${n(choice.minutes)} minutes`, `對，${n(choice.minutes)} 分鐘`) : t('Yes', '對')
+  return <section className="intake" aria-labelledby="intake-title">
+    <form onSubmit={event => { event.preventDefault(); void check(message) }}>
+      <label id="intake-title" htmlFor="intake-message"><MessageSquareText size={20} aria-hidden="true" />{t('Or say it in one sentence', '或用一句話回報')}</label>
+      <div className="intake-box">
+        <textarea id="intake-message" ref={box} required rows={2} value={message} maxLength={500} placeholder={t('Van 2 broke down, 40 minutes', '2 號車故障，需 40 分鐘修理')}
+          aria-describedby={capability ? 'intake-disclosure' : undefined} onChange={event => edit(event.currentTarget.value)}
+          onKeyDown={event => {
+            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            event.currentTarget.form?.requestSubmit()
+          }} />
+        <button type="submit" className="primary" disabled={reading}><Send size={18} />{t('Read message', '讀取訊息')}</button>
+      </div>
     </form>
-    {capability && <p id="intake-disclosure"><small>{t('Reports are sent to OpenAI when checked. Please leave out personal information.',
-      '確認訊息時，文字會傳送給 OpenAI，請勿填寫個人資料。')}</small></p>}
-    {reading && <p role="status">{t('Reading the report…', '正在讀取回報…')}</p>}
-    {result?.status === 'clarify' && <div className="intake-question" role="status"><p>{result.question}</p><small>{source}</small></div>}
-    {change && <div className="known-change">
-      <div><p>{disruptionName(change, w, world.sites)}
+    <div className="intake-examples" aria-label={t('Example reports', '回報範例')} role="group">
+      <span aria-hidden="true">{t('Try', '試試看')}</span>
+      {examples.map(example => <button type="button" className="subtle" key={example} lang={/\p{Script=Han}/u.test(example) ? 'zh-Hant' : 'en'}
+        onClick={() => { edit(example); void check(example) }}>{example}</button>)}
+    </div>
+    {reading && <p className="intake-reading" role="status">{t('Reading the report…', '正在讀取回報…')}
+      <button type="button" className="subtle" onClick={cancel}>{t('Cancel reading', '取消讀取')}</button></p>}
+    {result?.status === 'clarify' && <div className="intake-question">
+      <p role="status">{result.question}</p>
+      <div className="intake-answers">
+        {result.choices?.map((choice, _, choices) => <button type="button" className="subtle" key={JSON.stringify(choice)}
+          onClick={() => setRead({ result: { status: 'confirm', change: choice }, approximate: choices.length === 1 })}>{answer(choice, choices)}</button>)}
+        <button type="button" className="text-button" onClick={() => {
+          box.current?.focus()
+          box.current?.setSelectionRange(message.length, message.length)
+        }}>{t('Add it to the message', '補進訊息')}</button>
+        <small>{source}</small>
+      </div>
+    </div>}
+    {change && <div className="known-change" role="group" aria-label={t('Check before applying', '套用前請確認')}>
+      <div className="known-picture"><Illustration kind={change.type} van={'vanId' in change ? Number(change.vanId.slice(4)) : undefined} /></div>
+      <div><p role="status"><strong>{disruptionName(change, w, world.sites)}</strong>
         {count !== undefined && ` · ${t(`${n(count)} min`, `${n(count)} 分鐘`)}`}
+        {change.type === 'breakdown' && count === undefined && ` · ${t('rest of the day', '今天都不能出車')}`}
         {change.type === 'surge' && ` · ${t(`${n(change.added)} additional requests`, `新增 ${n(change.added)} 份需求`)}`}</p>
         {change.type === 'donation' && <p>{t(`Ready in ${n(change.readyIn)} min · usable for ${n(change.usableFor)} min`,
           `${n(change.readyIn)} 分鐘後到貨 · 可保存 ${n(change.usableFor)} 分鐘`)}</p>}
@@ -114,5 +135,7 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
       </div>
       <button type="button" className="primary" disabled={busy} onClick={() => apply(change)}>{t('Apply change', '套用變更')} <ArrowRight size={17} /></button>
     </div>}
-  </div>
+    {capability && <p id="intake-disclosure"><small>{t('Reports are sent to OpenAI when read. Please leave out personal information.',
+      '讀取訊息時，文字會傳送給 OpenAI，請勿填寫個人資料。')}</small></p>}
+  </section>
 }

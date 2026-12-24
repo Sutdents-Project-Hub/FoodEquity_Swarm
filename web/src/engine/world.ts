@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import neighbourhoodData from '../data/neighbourhoods.json'
+import neighbourhoodData from '../data/neighbourhoods.json' with { type: 'json' }
 import { neighbourhoodSchema, worldSchema, zero } from './model'
 import type { Demand, Effect, Point, Snapshot, Van, World } from './model'
 import { parameters as p } from './parameters'

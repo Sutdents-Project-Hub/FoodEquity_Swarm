@@ -48,5 +48,5 @@ export default defineConfig(({ mode }) => {
     key: env.OPENAI_API_KEY?.trim(),
     model: env.OPENAI_MODEL?.trim() || undefined,
   }))
-  return { plugins: [react(), intakeBridge(handler)], preview: { headers: previewHeaders } }
+  return { plugins: [react(), intakeBridge(handler)], build: { license: { fileName: 'licenses.txt' } }, preview: { headers: previewHeaders } }
 })

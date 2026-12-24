@@ -94,7 +94,7 @@ export const tripSchema = z.object({
 }).strict()
 export const unmetSchema = z.object({
   siteId: id, lowIncome: count, other: count,
-  code: z.enum(['supply', 'share', 'window', 'expiry', 'capacity', 'stock-timing', 'fixed', 'budget']),
+  code: z.enum(['supply', 'share', 'window', 'expiry', 'capacity', 'stock-timing', 'fixed', 'budget', 'vehicle', 'unplanned']),
   reason: z.string().min(1),
   details: z.object({ requested: count, planned: count, target: count, opensAt: minute, closesAt: minute,
     availableMeals: count, dailyBudget: z.number().nonnegative().optional() }).strict(),

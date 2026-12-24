@@ -24,6 +24,20 @@ export function plateData(state: DayState, plan?: Plan): PlateData[] {
   })
 }
 
+/** People waiting at each site partway through a played-back plan, in the same order as `plates`. */
+export function waitingDuring(plates: PlateData[], start: PlateData[], plan: Plan | undefined, now: number, minute?: number) {
+  if (minute === undefined) return plates.map(item => item.waiting)
+  const arrived = new Map<string, number>()
+  for (const stop of plan?.trips.flatMap(trip => trip.stops) ?? []) {
+    if (stop.arrive <= now || stop.arrive > minute) continue
+    arrived.set(stop.siteId, (arrived.get(stop.siteId) ?? 0) + stop.portions.reduce((sum, portion) => sum + portion.meals, 0))
+  }
+  return plates.map((item, index) => Math.max(item.waiting, start[index].waiting - (arrived.get(item.site.id) ?? 0)))
+}
+
+export const lastReturn = (plan: Plan | undefined, now: number) =>
+  Math.max(now, ...plan?.trips.map(trip => trip.returnAt) ?? [])
+
 export const dayEnd = parameters.end
 
 export function nextStop(state: DayState, vanId: string) {

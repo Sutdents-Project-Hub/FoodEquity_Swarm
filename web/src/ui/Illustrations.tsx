@@ -1,24 +1,37 @@
 import { useId } from 'react'
 
-export function PlateFace({ fill, marked = false }: { fill: number; marked?: boolean }) {
+export const vanColors = ['#285071', '#9b3827', '#544078', '#306752', '#5e431f']
+
+/** `worse` puts a dashed ring around a site that loses meals, `better` a diamond on one that gains them. */
+export function PlateFace({ fill, mark }: { fill: number; mark?: 'worse' | 'better' | 'selected' }) {
   const id = useId()
   return <>
     <defs><clipPath id={id}><circle r="7.4" /></clipPath></defs>
-    {marked && <circle r="14" fill="#fff8ea" stroke="#a8432e" strokeWidth="2" strokeDasharray="2.5 2" />}
+    {mark === 'worse' && <circle r="14" fill="#fff8ea" stroke="#a8432e" strokeWidth="2" strokeDasharray="2.5 2" />}
+    {mark === 'selected' && <circle r="13.5" fill="#fff8ea" stroke="#1f3640" strokeWidth="2.5" />}
     <circle cy="1.4" r="11.75" fill="#1f3640" opacity=".18" />
     <circle r="11" fill="#fffcf5" stroke="#1f3640" strokeWidth="1.25" />
     <circle r="7.4" fill="#f2b85f" />
     <g clipPath={`url(#${id})`}><rect className="plate-fill" x="-8" y="-8" width="16" height="16" fill="#336b62"
       style={{ transform: `translateY(${16 * (1 - Math.max(0, Math.min(1, fill)))}px)` }} /></g>
     <circle r="7.4" fill="none" stroke="#1f3640" strokeOpacity=".54" strokeWidth=".65" />
+    {mark === 'better' && <g transform="translate(9.5 -9.5)"><Diamond /></g>}
   </>
+}
+
+function Diamond() {
+  return <path d="M0-6.5 6.5 0 0 6.5-6.5 0Z" fill="#336b62" stroke="#fff8ea" strokeWidth="1.5" />
+}
+
+/** The same marks as on the map, for keys and lists. */
+export function ChangeMark({ better }: { better: boolean }) {
+  return <svg aria-hidden="true" width="16" height="16" viewBox="-8 -8 16 16">{better ? <Diamond />
+    : <circle r="6" fill="#fff8ea" stroke="#a8432e" strokeWidth="2" strokeDasharray="2.5 2" />}</svg>
 }
 
 export function Plate({ fill, size = 42 }: { fill: number; size?: number }) {
   return <svg aria-hidden="true" width={size} height={size} viewBox="-14 -14 28 28"><PlateFace fill={fill} /></svg>
 }
-
-export const vanColors = ['#285071', '#9b3827', '#544078', '#306752', '#5e431f']
 
 export function VanFace({ color, number, broken = false }: { color: string; number?: number; broken?: boolean }) {
   return <>
@@ -34,12 +47,12 @@ export function VanFace({ color, number, broken = false }: { color: string; numb
   </>
 }
 
-export function Illustration({ kind }: { kind: 'breakdown' | 'delay' | 'surge' | 'closure' | 'donation' | 'crate' | 'dispatch' }) {
+export function Illustration({ kind, van = kind === 'delay' ? 3 : 2 }: { van?: number; kind: 'breakdown' | 'delay' | 'surge' | 'closure' | 'donation' | 'dispatch' }) {
   return <svg className={`illustration illustration-${kind}`} aria-hidden="true" viewBox="0 0 112 74" fill="none">
     <path d="M9 62h94M19 67h14m43 0h15" stroke="#a3b6aa" strokeWidth="1.3" strokeLinecap="round" />
     <path d="M17 53c-7-10 4-34 19-34 15 1 21-13 37-10 21 3 28 18 23 34-3 13-13 17-43 17s-31 0-36-7Z" fill={kind === 'breakdown' || kind === 'closure' ? '#f6e0cc' : '#ddece5'} />
     {(kind === 'breakdown' || kind === 'delay') && <>
-      <g transform="translate(52 46) scale(2.35)"><VanFace color={kind === 'breakdown' ? '#a8432e' : '#285071'} number={kind === 'breakdown' ? 2 : 3} broken={kind === 'breakdown'} /></g>
+      <g transform="translate(52 46) scale(2.35)"><VanFace color={vanColors[van - 1] ?? vanColors[0]} number={van} broken={kind === 'breakdown'} /></g>
       {kind === 'delay' && <g stroke="#1f3640" strokeWidth="2"><circle cx="83" cy="22" r="13" fill="#fff8ea" /><path d="M83 15v8h6" strokeLinecap="round" /></g>}
     </>}
     {kind === 'closure' && <g stroke="#1f3640" strokeWidth="2" strokeLinejoin="round">
@@ -52,15 +65,48 @@ export function Illustration({ kind }: { kind: 'breakdown' | 'delay' | 'surge' |
       <g transform="translate(0 9) scale(1.55)"><PlateFace fill={.14} /></g>
       <path d="M0-28v12m-6-6H6" stroke="#336b62" strokeWidth="2" strokeLinecap="round" />
     </g>}
-    {(kind === 'crate' || kind === 'donation' || kind === 'dispatch') && <g stroke="#1f3640" strokeWidth="1.5" strokeLinejoin="round">
+    {(kind === 'donation' || kind === 'dispatch') && <g stroke="#1f3640" strokeWidth="1.5" strokeLinejoin="round">
       <path d="m25 32 17-12h41L65 32z" fill="#ffe1a7" /><path d="m65 32 18-12v29L65 61z" fill="#c58548" />
       <path d="M25 32h40v29H25z" fill="#f2b85f" /><path d="M25 41h40m-40 10h40m0-10 18-12m-18 22 18-12" />
       <path d="M36 36h17m-17 10h17m-17 10h17" stroke="#fff8ea" strokeLinecap="round" />
       <path d="m42 20 9-6h23l-9 6z" fill="#fff8ea" /><path d="M42 20h23v11H42z" fill="#ddece5" />
       <path d="m65 20 9-6v11l-9 6z" fill="#336b62" />
-      {kind !== 'crate' && <g transform="translate(84 46)"><circle r="12" fill="#336b62" stroke="#fff8ea" />
-        <path d={kind === 'dispatch' ? 'm-5 0 3 3 7-7' : 'M-5 0H5M0-5V5'} stroke="#fff8ea" strokeWidth="2" strokeLinecap="round" /></g>}
+      <g transform="translate(84 46)"><circle r="12" fill="#336b62" stroke="#fff8ea" />
+        <path d={kind === 'dispatch' ? 'm-5 0 3 3 7-7' : 'M-5 0H5M0-5V5'} stroke="#fff8ea" strokeWidth="2" strokeLinecap="round" /></g>
     </g>}
+  </svg>
+}
+
+export const mealsPerBox = 10
+
+/** One box for every ten meals in this drop. The last box shows how many it really holds. */
+export function Boxes({ meals }: { meals: number }) {
+  const count = Math.max(1, Math.ceil(meals / mealsPerBox))
+  const perRow = Math.min(count, count > 24 ? 10 : 8)
+  const rows = Math.ceil(count / perRow)
+  return <svg className="boxes" aria-hidden="true" viewBox={`-2 -2 ${perRow * 26 + 2} ${rows * 21 + 6}`} width={perRow * 26 + 2}>
+    <path d={`M-2 ${rows * 21 + 1}H${perRow * 26}`} stroke="#a3b6aa" strokeWidth="1.5" />
+    {Array.from({ length: count }, (_, index) => {
+      const share = Math.min(1, Math.max(0, meals / mealsPerBox - index))
+      return <g key={index} transform={`translate(${index % perRow * 26} ${(rows - 1 - Math.floor(index / perRow)) * 21})`}>
+        <rect width="23" height="19" rx="2" fill="#fff8ea" />
+        <rect y={19 * (1 - share)} width="23" height={19 * share} rx="2" fill="#f2b85f" />
+        <path d="M0 6h23M9 0v6h5V0" fill="none" stroke="#1f3640" strokeWidth="1.2" />
+        <rect width="23" height="19" rx="2" fill="none" stroke="#1f3640" strokeWidth="1.4" />
+      </g>
+    })}
+  </svg>
+}
+
+export const peoplePerFigure = 50
+
+/** One figure for every 50 people still waiting. */
+export function Crowd({ people }: { people: number }) {
+  const count = people ? Math.max(1, Math.round(people / peoplePerFigure)) : 0
+  return <svg className="crowd" aria-hidden="true" viewBox={`0 0 ${Math.max(1, count) * 13} 24`} height="24">
+    {Array.from({ length: count }, (_, index) => <g key={index} transform={`translate(${index * 13 + 6.5} 1)`} fill="#f2b85f" stroke="#1f3640" strokeWidth="1">
+      <circle cy="4" r="3.2" /><path d="M-4.6 10.5q4.6-3 9.2 0l1 6H3l-.7 5.5h-4.6L-3 16.5h-2.6Z" />
+    </g>)}
   </svg>
 }
 

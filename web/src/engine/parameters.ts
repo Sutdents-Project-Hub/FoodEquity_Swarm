@@ -1,3 +1,7 @@
+/** The rule Today opens with, and a spending limit set low on purpose so people can watch Review return a plan. */
+export const demoRule = { policy: 'welfare', routing: 'swarm', welfareWeight: 2.4 } as const
+export const demoBudget = 450
+
 export const parameters = {
   defaultSeed: 20261224,
   start: 480,

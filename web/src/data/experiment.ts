@@ -23,9 +23,24 @@ const summary = z.object({
   }).strict()),
 }).strict()
 
+const smallCases = z.array(z.object({
+  seed: z.int(), sites: z.int().positive(), objective: z.string(),
+  optimum: z.object({ meals: z.int().positive(), cost: z.number() }).strict(),
+  results: z.array(z.object({ routing: z.enum(['fixed', 'central', 'swarm']), meals: z.int(), mealGap: z.int(),
+    cost: z.number(), costGapAtSameMeals: z.number().nullable() }).strict()),
+}).strict())
+
 export type ExperimentSummary = z.infer<typeof summary>
+export type Band = z.infer<typeof band>
+export type SmallCases = z.infer<typeof smallCases>
 
 export async function loadExperimentSummary(): Promise<ExperimentSummary> {
   const generated = await import('../../bench/results/summary.json')
   return summary.parse(generated.default)
+}
+
+/** Small days where every possible plan was tried, so the best one is known. */
+export async function loadSmallCases(): Promise<SmallCases> {
+  const generated = await import('../../bench/results/small-cases.json')
+  return smallCases.parse(generated.default)
 }

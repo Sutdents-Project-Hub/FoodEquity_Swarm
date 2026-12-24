@@ -3,7 +3,7 @@ import { ArrowRight, Check, MapPin, Truck } from 'lucide-react'
 import type { DayState } from '../engine'
 import type { Words } from './format'
 import { siteName } from './format'
-import { Illustration, Plate } from './Illustrations'
+import { Boxes, Illustration, mealsPerBox, Plate } from './Illustrations'
 import Map from './Map'
 import { nextStop, plateData } from './plans'
 
@@ -37,13 +37,14 @@ export default function Drive({ state, vanId, w, busy, chooseVan, goReview, deli
     </header>
     <div className="drive-grid">
       <section className="panel drive-card" aria-labelledby="drive-title">
-        <div className="drive-art"><Illustration kind={stop ? 'crate' : 'dispatch'} /></div>
+        {!stop && <div className="drive-art"><Illustration kind="dispatch" /></div>}
         {last && <p className="receipt" role="status"><Check size={18} />{t(`${n(lastCount ?? 0)} meals delivered to ${siteName(lastSite)}.`,
           `已送達 ${n(lastCount ?? 0)} 份餐點至 ${siteName(lastSite)}。`)}</p>}
         {stop && site ? <>
           <p className="map-kicker"><MapPin size={17} />{t('Next drop-off', '下一站')}</p>
           <h2 id="drive-title">{siteName(site)}</h2>
           <div className="arrival"><span>{t('Arrival', '抵達時間')}</span><strong>{time(stop.arrive)}</strong></div>
+          <figure className="drive-art"><Boxes meals={reserved} /><figcaption>{t(`Unload ${n(reserved)} meals, ${n(mealsPerBox)} to a box`, `卸下 ${n(reserved)} 份，每箱 ${n(mealsPerBox)} 份`)}</figcaption></figure>
           <form onSubmit={event => {
             event.preventDefault()
             deliver(vanId, stop, Number(value))
@@ -65,8 +66,8 @@ export default function Drive({ state, vanId, w, busy, chooseVan, goReview, deli
         <header><h2 id="driver-map-title">{t('Your route', '本車路線')}</h2></header>
         <Map w={w} world={world} plan={itinerary} plates={plateData(state)} vanId={vanId} nextSite={site?.id} completed={visited} />
         <div className="map-key drive-map-key">
-          <span className="next-marker"><i />{t('Next stop', '下一站')}</span>
-          <span className="done-marker"><Check size={16} />{t('Confirmed stop', '已確認站點')}</span>
+          <span><svg aria-hidden="true" width="16" height="16" viewBox="-8 -8 16 16"><circle r="6" fill="#fff" stroke="#1f3640" strokeWidth="2" strokeDasharray="3.2 1.5" /></svg>{t('Next stop', '下一站')}</span>
+          <span><Check size={16} />{t('Confirmed stop', '已確認站點')}</span>
         </div>
       </section><section className="panel route-summary" aria-labelledby="route-summary-title">
         <h2 id="route-summary-title">{t('On this van', '本車配送站點')}</h2>
@@ -76,7 +77,7 @@ export default function Drive({ state, vanId, w, busy, chooseVan, goReview, deli
           return <li key={item.id} aria-current={item.id === stop?.id ? 'step' : undefined}>
             <Plate size={35} fill={receipt ? receipt.portions.reduce((sum, portion) => sum + portion.meals, 0) / Math.max(1, count) : 0} />
             <span>{siteName(world.sites.find(site => site.id === item.siteId))}<small>{time(item.arrive)} · {t(`${n(count)} meals`, `${n(count)} 份餐點`)}</small></span>
-            {receipt && <Check size={17} aria-label={t('Delivered', '已送達')} />}
+            {receipt && <Check className="stop-done" size={20} aria-label={t('Delivered', '已送達')} />}
           </li>
         })}</ol>
       </section></div>}

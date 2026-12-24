@@ -2,75 +2,97 @@ import { useState } from 'react'
 import { ArrowRight, SlidersHorizontal } from 'lucide-react'
 import type { DayState, Options } from '../engine'
 import type { WorkerResponse } from '../engine/worker'
-import { plannedWait, siteName } from './format'
+import { lowIncomeNote, plannedWait, siteName } from './format'
 import type { Words } from './format'
-import { Plate } from './Illustrations'
+import { Crowd, peoplePerFigure, Plate } from './Illustrations'
 import Map from './Map'
 import { plateData } from './plans'
 
 export type Comparison = Extract<WorkerResponse, { type: 'comparison' }>['entries']
+const letters = ['A', 'B', 'C']
 
-export default function Compare({ state, entries, options, busy, w, choose, update, retry }: {
+export default function Compare({ state, entries, options, busy, w, choose, update, retry, showResults }: {
   state: DayState; entries?: Comparison; options: Options; busy: boolean; w: Words;
-  choose: (policy: Options['policy']) => void; update: (options: Options) => void; retry: () => void;
+  choose: (policy: Options['policy']) => void; update: (options: Options) => void; retry: () => void; showResults: () => void;
 }) {
   const [weightDraft, setWeightDraft] = useState<string>()
-  const { t, n, waiting, rule, routing, pct } = w
+  const { t, n, rule, routing, pct } = w
+  const { sites } = state.snapshot.world
   const models = entries?.map(entry => ({ ...entry, plates: plateData(state, entry.plan) })) ?? []
   const feasible = models.filter(entry => entry.plan)
-  const differences = state.snapshot.world.sites.flatMap((site, index) => {
+  const featured = sites.flatMap((site, index) => {
     const counts = feasible.map(entry => entry.plates[index].waiting)
-    if (counts.length < 2) return []
-    const gap = Math.max(...counts) - Math.min(...counts)
-    return gap ? [{ site, index, gap }] : []
-  }).sort((a, b) => b.gap - a.gap)
-  const featured = differences.slice(0, 3)
-  const win = feasible.reduce<typeof feasible[number] | undefined>((best, entry) =>
-    !best || plannedWait(entry.plan) < plannedWait(best.plan) ? entry : best, undefined)
-  const reach = feasible.reduce<typeof feasible[number] | undefined>((best, entry) =>
-    !best || entry.plan!.metrics.lowIncomeCoverage > best.plan!.metrics.lowIncomeCoverage ? entry : best, undefined)
-  let summary = t('Each rule shares the same meals differently.', '相同餐點，三種分配方式。')
-  if (win && reach && win.policy !== reach.policy) {
-    summary = t(`${rule(win.policy)} has the fewest people waiting. ${rule(reach.policy)} covers more low-income guests.`,
-      `「${rule(win.policy)}」讓較少人等餐，「${rule(reach.policy)}」則照顧到更多低收入家庭成員。`)
-  } else if (featured[0]) {
-    summary = t(`The same supply leaves up to ${n(featured[0].gap)} more people waiting at ${siteName(featured[0].site)}, depending on the rule.`,
-      `餐點數量相同，但選用不同規則，${siteName(featured[0].site)} 的等餐人數最多會相差 ${n(featured[0].gap)} 人。`)
-  } else if (feasible.length > 1) {
-    summary = t('These rules leave the same number of people waiting at every site today.', '今天使用這幾種規則，每個站點的等餐人數都一樣。')
+    const gap = Math.max(0, ...counts) - Math.min(...counts)
+    return counts.length > 1 && gap ? [{ site, index, gap }] : []
+  }).sort((a, b) => b.gap - a.gap).slice(0, letters.length)
+  const tags = Object.fromEntries(featured.map(({ site }, index) => [site.id, letters[index]]))
+  const waits = feasible.map(entry => plannedWait(entry.plan))
+  const shares = feasible.map(entry => entry.plan!.metrics.lowIncomeCoverage)
+  // A badge only means something when one rule is alone in front.
+  const alone = (values: number[], best: number) => {
+    const leaders = feasible.filter((_, index) => values[index] === best)
+    return leaders.length === 1 ? leaders[0].policy : undefined
   }
+  const fewest = alone(waits, Math.min(...waits))
+  const reach = alone(shares, Math.max(...shares))
+  const low = plateData(state).reduce((sum, { site }) => sum + site.requests.lowIncome + site.carriedOver.lowIncome, 0)
+  const requested = plateData(state).reduce((sum, item) => sum + item.requested, 0)
+  let summary = t('The same meals, shared three ways.', '相同餐點，三種分配方式。')
+  if (fewest && reach && fewest !== reach) {
+    summary = t(`Today, “${rule(fewest)}” leaves the fewest people waiting. “${rule(reach)}” meets the most low-income need.`,
+      `今天「${rule(fewest)}」讓最少人等餐，「${rule(reach)}」滿足最多低收入需求。`)
+  } else if (fewest) {
+    summary = t(`Today, “${rule(fewest)}” leaves the fewest people waiting.`, `今天「${rule(fewest)}」讓最少人等餐。`)
+  } else if (feasible.length > 1 && !featured.length) {
+    summary = t('Today, all three rules leave the same people waiting.', '今天三種規則下，等餐的人都一樣。')
+  }
+  const most = Math.max(1, ...waits)
   return <>
-    <header className="page-heading"><div><h1 id="page-title" tabIndex={-1}>{t('Who gets a meal?', '誰能先吃到飯？')}</h1>
-      <p>{t('Compare three ways to share the same meals.', '比較同一批餐點的三種分配方式。')}</p></div></header>
+    <header className="page-heading"><div><h1 id="page-title" tabIndex={-1}>{t('Who gets a meal?', '誰能先吃到飯？')}</h1></div></header>
     {!entries && <section className="panel empty">
       <Plate fill={.45} size={80} />
       {busy ? <p role="status">{t('Comparing the three rules…', '正在比較三種分配規則…')}</p>
         : <><p>{t('The comparison is unavailable.', '目前無法比較分配規則。')}</p><button className="primary" onClick={retry}>{t('Try again', '重試')}</button></>}
     </section>}
-    {entries && <><div className="compare-grid">{models.map(({ policy, plan, plates }) => <article className="panel compare-card" key={policy}>
-      <header><h2>{rule(policy)}</h2><p>{plan ? waiting(plannedWait(plan)) : t('No feasible plan', '沒有可行的送餐方案')}</p></header>
-      <Map w={w} world={state.snapshot.world} compact plan={plan} plates={plates.map((item, index) => ({
-        ...item, change: plan && differences.some(entry => entry.index === index) ? 1 : 0,
-      }))} />
-      <div className="compare-body">
-        {plan ? <>
-          <p className="stat-line">{t('Low-income requests covered', '低收入家庭需求滿足率')} <strong>{pct(plan.metrics.lowIncomeCoverage)}</strong></p>
-          {featured.length > 0 && <ul className="compare-sites">{featured.map(({ site, index }) => {
-            const { requested, waiting } = plates[index]
-            return <li key={site.id}><Plate size={34} fill={requested ? 1 - waiting / requested : 1} />
-              <span>{siteName(site)}<small>{t(`${n(waiting)} waiting`, `${n(waiting)} 人等餐`)}</small></span></li>
-          })}</ul>}
-          <button type="button" className="primary" disabled={busy} onClick={() => choose(policy)}
-            aria-label={t(`Use this rule: ${rule(policy)}`, `使用這項規則：${rule(policy)}`)}>{t('Use this rule', '使用這項規則')} <ArrowRight size={18} /></button>
-        </> : <p>{t('Try a different route method below.', '可在下方換一種路線規劃方式。')}</p>}
-      </div>
-    </article>)}</div><p className="compare-takeaway">{summary}</p></>}
+    {entries && <>
+      <div className="compare-takeaway"><p>{summary}</p>
+        <p className="day-caution">{t('One day can also hinge on how the routes were searched.', '單獨一天的差距，也可能是路線搜尋造成的。')}{' '}
+          <button type="button" className="text-button" onClick={showResults}>{t('See the 200-day averages', '看 200 天平均')} <ArrowRight size={16} /></button></p></div>
+      <ul className="compare-glance" aria-label={t('All three rules at a glance', '三種規則一覽')}>{feasible.map(({ policy, plan }) => <li key={policy}>
+        <strong>{rule(policy)}</strong><span className="wait-bar" aria-hidden="true"><i style={{ width: `${plannedWait(plan) / most * 100}%` }} /></span>
+        <span className="glance-count"><b>{n(plannedWait(plan))}</b> {t('waiting', '人等餐')}</span>
+        <small>{t(`${pct(plan!.metrics.lowIncomeCoverage)} of low-income need met`, `低收入需求滿足 ${pct(plan!.metrics.lowIncomeCoverage)}`)}</small>
+      </li>)}</ul>
+      <div className="compare-grid">{models.map(({ policy, plan, plates }) => <article className="panel compare-card" key={policy}>
+        <header><h2>{rule(policy)}</h2><p className="rule-note">{w.ruleNote(policy, options.welfareWeight)}</p>
+          {plan ? <>
+            <p className="compare-count"><strong>{n(plannedWait(plan))}</strong> {t('people waiting', '人等餐')}
+              {fewest === policy && <span className="badge">{t('Fewest waiting', '等餐最少')}</span>}</p>
+            <Crowd people={plannedWait(plan)} />
+          </> : <p>{t('No feasible plan', '沒有可行的送餐方案')}</p>}
+        </header>
+        <Map w={w} world={state.snapshot.world} compact plan={plan} tags={tags} plates={plates} />
+        <div className="compare-body">
+          {plan ? <>
+            {featured.length > 0 && <ul className="compare-sites">{featured.map(({ site, index }) => {
+              const { requested, waiting } = plates[index]
+              return <li key={site.id}><b className="site-tag">{tags[site.id]}</b><Plate size={34} fill={requested ? 1 - waiting / requested : 1} />
+                <span>{siteName(site)}<small>{t(`${n(waiting)} of ${n(requested)} waiting`, `${n(requested)} 人中 ${n(waiting)} 人等餐`)}</small></span></li>
+            })}</ul>}
+            <p className="stat-line"><span>{t('Low-income need met', '低收入需求滿足率')}{reach === policy && <span className="badge">{t('Highest', '最高')}</span>}</span> <strong>{pct(plan.metrics.lowIncomeCoverage)}</strong></p>
+            <button type="button" className="primary" disabled={busy} onClick={() => choose(policy)}
+              aria-label={t(`Use this rule: ${rule(policy)}`, `使用這項規則：${rule(policy)}`)}>{t('Use this rule', '使用這項規則')} <ArrowRight size={18} /></button>
+          </> : <p>{t('Try a different route method below.', '可在下方換一種路線規劃方式。')}</p>}
+        </div>
+      </article>)}</div>
+      <p className="data-note">{featured.length > 0 && <>{t('A, B and C are the sites where the three plans differ most. ', 'A、B、C 是三種方案差距最大的站點。')}</>}
+        {t(`Each figure is ${n(peoplePerFigure)} people. `, `每個人形代表 ${n(peoplePerFigure)} 人。`)}{lowIncomeNote(w, requested ? low / requested : 0)}</p></>}
     <details className="panel configuration"><summary><SlidersHorizontal size={18} />{t('Comparison settings', '比較設定')}</summary>
       <div className="settings-body"><label>{t('How to plan routes', '路線規劃方式')}
         <select disabled={busy} value={options.routing} onChange={event => update({ ...options, routing: event.currentTarget.value as Options['routing'] })}>
           {(['fixed', 'central', 'swarm'] as const).map(method => <option key={method} value={method}>{routing(method)}</option>)}
         </select></label>
-        <label>{t('Priority for low-income guests', '低收入家庭優先權重')}
+        <label>{t('Weight of a low-income request', '低收入需求的權重')}
           <input type="number" min="1" max="6" step=".1" value={weightDraft ?? options.welfareWeight}
             onChange={event => setWeightDraft(event.currentTarget.value)}
             onBlur={event => {
@@ -81,8 +103,7 @@ export default function Compare({ state, entries, options, busy, w, choose, upda
             onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} />
         </label>
       </div>
-      <p>{t('Dashed rings mark sites where the rules change who waits. A daily spending limit can change the chosen plan during review.',
-        '虛線圈標出等餐人數會隨規則改變的站點。之後審查所選方案時，每日支出上限也可能改變配送安排。')}</p>
+      <p>{t('A spending limit can still change the chosen plan during review.', '之後審查時，支出上限仍可能改變所選方案。')}</p>
     </details>
   </>
 }
