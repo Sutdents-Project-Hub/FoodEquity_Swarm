@@ -39,9 +39,9 @@ Four vans, 200 days, differences in on-time meals per day with 95% intervals. A 
 - **Bidding does not beat one solver.** Averaged over 200 days, central planning delivers 10 to 14 more meals on time per day than van teamwork, depending on the rule. It does not win every day: van teamwork delivered more on 40, 52 and 38 of the 200 days under equal shares, low-income areas first and weighted shares.
 - **The rule changes who waits more than how many.** Low-income areas first and equal shares deliver about the same total. The difference is within noise. Unmet low-income need is 3.1% against 16.3%.
 - **There is room to improve.** In three small cases checked against every possible plan, van teamwork was 90, 4 and 0 meals short of the best. Central planning was 35, 0 and 25 short.
-- **A fifth van is a costly way to add meals.** Each extra meal cost about $4.50 to $8.40, against about $0.41 for an average meal. It helped on 73 to 101 of the 200 days and hurt on 10 to 15, because the route search is not exhaustive. Fixed morning routes give the extra van no stops, so nothing changes there.
+- **A fifth van is a costly way to add meals.** Each extra meal cost about $4.50 to $8.40, against about $0.41 for an average meal. It brought more meals on 73 to 101 of the 200 days and fewer on 10 to 15, because the route search is not exhaustive. Fixed morning routes give the extra van no stops, so it brings no more meals there, but keeping it ready still costs $42 a day, $8,400 over the 200 days.
 
-| Days out of 200 with a fifth van | Better | No change | Worse |
+| Days out of 200 with a fifth van | More meals | Same meals | Fewer meals |
 | --- | --- | --- | --- |
 | Equal shares, central planning | 77 | 113 | 10 |
 | Equal shares, van teamwork | 93 | 94 | 13 |
@@ -50,7 +50,7 @@ Four vans, 200 days, differences in on-time meals per day with 95% intervals. A 
 | Weighted shares, central planning | 73 | 115 | 12 |
 | Weighted shares, van teamwork | 77 | 108 | 15 |
 
-Costs cover vehicle and driver time only. Food, warehouse and staff costs are not included.
+The extra van also costs $42 to keep ready on every one of these days, whatever the meals. Costs cover vehicle and driver time only. Food, warehouse and staff costs are not included.
 
 ## Reading a one-sentence report
 

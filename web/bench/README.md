@@ -1,6 +1,6 @@
 # Experiment protocol
 
-The paired comparison runs 200 distinct seeds and nine routing-policy combinations, once with four vans and once with an additional standby van. For a seed, population-derived initial demand, stock, and disruptions are identical in both cases. An additional van incurs CAD 42 even if it does not depart. Fixed routes begin with predefined geographic morning sequences and allow a rescue only near the end of an existing route.
+The paired comparison runs 200 distinct seeds and nine routing-policy combinations, once with four vans and once with an additional standby van. For a seed, population-derived initial demand, stock, and disruptions are identical in both cases. An additional van incurs CAD 42 even if it does not depart. Under fixed routes it has no stops, so on all 200 days it brings the same number of meals for CAD 42 more. Fixed routes begin with predefined geographic morning sequences and allow a rescue only near the end of an existing route.
 
 `parameters.json` fixes the generator, seed range, stock assumptions, search budget, disruption distributions and bootstrap seed. Protocol 2 introduces a second depot load, revised receiving windows and stock lifetimes, and day-long breakdowns. Protocol 1 is preserved in `protocol-1/`.
 

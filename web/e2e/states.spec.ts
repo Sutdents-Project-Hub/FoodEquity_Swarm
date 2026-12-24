@@ -125,15 +125,17 @@ test('ends a paused run on the finished number when motion is reduced', async ({
   await expect(page.locator('.headcount')).toHaveText(demo.before)
 })
 
-test('lists the days a fifth van helped, changed nothing or hurt', async ({ page }) => {
+test('lists the days a fifth van brought more, the same or fewer meals', async ({ page }) => {
   await page.goto('/results')
   await button(page, 'Fifth van').click()
   for (const rule of ['equal', 'low-income', 'welfare'] as const) {
     await page.getByLabel('Sharing rule').selectOption(rule)
     await expect(page.locator('.day-split > div')).toHaveText((['central', 'swarm'] as const).map(routing => {
       const { better, same, worse } = fifthVanDays(rule, routing)
-      return new RegExp(`${better} better${same} no change${worse} worse`)
+      return new RegExp(`${better} more${same} the same${worse} fewer`)
     }))
+    // A van that brings no more meals is still paid for.
+    await expect(page.getByText('Keeping it ready still costs $42.00 a day.')).toBeVisible()
     // The three parts share one bar.
     expect(new Set(await page.locator('.split-bar').first().locator('i').evaluateAll(parts => parts.map(part => part.getBoundingClientRect().top))).size).toBe(1)
   }

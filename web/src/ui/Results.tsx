@@ -135,6 +135,7 @@ function Methods({ summary, topic, policy, w }: { summary: ExperimentSummary; to
       t(`${fewer ? less : more} ${routing(method).toLowerCase()}`, `${measured}，和${routing(method)}相比`)]
   }
   const team = rows.find(row => row.method === 'swarm')
+  const idle = rows.find(row => row.method === 'fixed')?.extra?.comparison.differences.cost.mean
   const split = rows.filter(row => row.method !== 'fixed' && row.extra).map(({ method, extra }) => ({
     label: routing(method), days: summary.days,
     gained: extra!.comparison.referenceFewerMealsOn.length, lost: extra!.comparison.comparisonFewerMealsOn.length,
@@ -149,16 +150,16 @@ function Methods({ summary, topic, policy, w }: { summary: ExperimentSummary; to
       none={t(`No clear difference from ${routing(method).toLowerCase()}`, `和${routing(method)}看不出差別`)} />)}</div>}
     <p className="chart-title">{unit}</p>
     <Bars tone={topic} rows={rows.map(({ method, value }) => ({ label: routing(method), value, text: value == null ? '—' : format(value) }))} />
-    {topic === 'backup' && <><p className="chart-title">{t(`Days with a fifth van, out of ${n(summary.days)}`, `${n(summary.days)} 天中，多一輛車的結果`)}</p><DaySplit rows={split} w={w} /></>}
+    {topic === 'backup' && <><p className="chart-title">{t(`Meals on time with a fifth van, over ${n(summary.days)} days`, `多一輛車後準時送達的份數，共 ${n(summary.days)} 天`)}</p><DaySplit rows={split} w={w} /></>}
     <Caveats items={[
       (topic === 'reach' || topic === 'waste') && t('Fixed morning routes hardly react: a van only adds a missed stop close to its last one. A real dispatcher may move more stops by phone, which would make the gain smaller. We have not tested that.',
         '「固定早班路線」幾乎不應變，只會順路補送最後一站附近漏掉的站點。真人調度可能會打電話改派更多站點，改善也許比較小，這點還沒有驗證。'),
       topic === 'reach' && behind && t(`Averaged over ${n(summary.days)} days, central planning gets ${one(Math.min(...behind))} to ${one(Math.max(...behind))} more meals out on time a day than van teamwork, depending on the rule. On ${n(ahead)} of those days with this rule, van teamwork did better.`,
         `${n(summary.days)} 天平均下來，集中規劃每天比車隊協作多準時送達 ${one(Math.min(...behind))} 到 ${one(Math.max(...behind))} 份（依規則而定）。目前這套規則下，有 ${n(ahead)} 天是車隊協作送得比較多。`),
       topic === 'cost' && t('Vehicle and driver time only. Food, warehouse and staff costs are not included.', '只算車輛和司機工時，不含食材、倉儲和人事費用。'),
-      topic === 'backup' && t('Better or worse means more or fewer meals on time that day. Worse days happen because the route search is not exhaustive.',
-        '變好或變差，看的是當天準時送達的份數。會變差，是因為路線搜尋沒有試過所有排法。'),
-      topic === 'backup' && t('Fixed morning routes give the extra van no stops, so it adds nothing there by design.', '固定早班路線不會派站點給這輛車，所以本來就是 0。'),
+      topic === 'backup' && t('Some days end with fewer meals because the route search is not exhaustive.', '有些天反而少送，是因為路線搜尋沒有試過所有排法。'),
+      topic === 'backup' && idle != null && t(`Fixed morning routes give the extra van no stops, so it brings no more meals there. Keeping it ready still costs ${cash(idle)} a day.`,
+        `固定早班路線不會派站點給這輛車，所以不會多送，但待命一天還是要 ${cash(idle)}。`),
     ]} />
     <details><summary>{t('Open the data', '查看資料表')}</summary>
       <DataTable caption={t(`Means over ${n(summary.days)} simulated days, ${w.rule(policy)}`, `${n(summary.days)} 天模擬平均，${w.rule(policy)}`)}
@@ -173,12 +174,12 @@ function Methods({ summary, topic, policy, w }: { summary: ExperimentSummary; to
   </>
 }
 
-/** Days on which the change helped, did nothing or hurt, from the recorded paired days. */
+/** Days on which more, the same or fewer meals arrived on time, from the recorded paired days. A day with the same meals still cost more. */
 function DaySplit({ rows, w }: { rows: { label: string; gained: number; lost: number; days: number }[]; w: Words }) {
   const { t, n } = w
   return <dl className="day-split">{rows.map(({ label, gained, lost, days }) => {
-    const parts = [['gained', gained, t(`${n(gained)} better`, `變好 ${n(gained)} 天`)], ['even', days - gained - lost, t(`${n(days - gained - lost)} no change`, `不變 ${n(days - gained - lost)} 天`)],
-      ['lost', lost, t(`${n(lost)} worse`, `變差 ${n(lost)} 天`)]] as const
+    const parts = [['gained', gained, t(`${n(gained)} more`, `多送 ${n(gained)} 天`)], ['even', days - gained - lost, t(`${n(days - gained - lost)} the same`, `一樣 ${n(days - gained - lost)} 天`)],
+      ['lost', lost, t(`${n(lost)} fewer`, `少送 ${n(lost)} 天`)]] as const
     return <div key={label}><dt>{label}</dt>
       <dd className="split-bar" aria-hidden="true">{parts.map(([kind, count]) => <i key={kind} className={kind} style={{ width: `${count / days * 100}%` }} />)}</dd>
       <dd>{parts.map(([kind, , text]) => <span key={kind}><i className={kind} />{text}</span>)}</dd>
