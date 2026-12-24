@@ -222,6 +222,7 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
     const short = [...amounts]
     const free = [...room]
     type Offer = { load: number; site: number; stops: number[]; wait: number; meals: number; run: Run; value: number }
+    const affords = (van: number, run: Run) => current.cost + run.cost - current.runs[van].cost <= budget + 1e-8
     const offer = (van: number, site: number): Offer | undefined => {
       let best: Offer | undefined
       const { first, loads } = fleet[van]
@@ -236,8 +237,8 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
           if (!run) continue
           const timed = run.loads[load - first]!
           if (!lots.some(lot => lot.readyAt <= timed.loadAt && lot.useBy >= timed.arrive[at])) continue
+          if (!affords(van, run)) continue
           const added = run.cost - current.runs[van].cost
-          if (current.cost + added > budget + 1e-8) continue
           const value = cheapest ? meals / Math.max(1, added) : meals - added * 1.9
           if (!best || value > best.value) best = { load, site, stops, wait, meals, run, value }
         }
@@ -255,13 +256,17 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
     }
     const top = (offers: (Offer | undefined)[]) => offers.reduce((best, next) => next && (!best || next.value > best.value) ? next : best, undefined)
     if (options.routing === 'swarm') {
-      // Every van bids on every site that still waits. A bid holds until its van or its site changes.
+      // Every van bids on every site that still waits. A bid holds until its van or its site changes, or until the
+      // spending limit, which all vans share, has no room for it any more.
       const book = fleet.map((_, van) => sites.map((_, site) => short[site] ? offer(van, site) : undefined))
       for (let winner = top(book.flat()); winner; winner = top(book.flat())) {
         accept(winner)
         const van = loadVan[winner.load]
         for (const site of sites.keys()) if (short[site]) book[van][site] = offer(van, site)
-        for (const other of fleet.keys()) book[other][winner.site] = short[winner.site] ? offer(other, winner.site) : undefined
+        for (const other of fleet.keys()) {
+          book[other][winner.site] = short[winner.site] ? offer(other, winner.site) : undefined
+          for (const [site, bid] of book[other].entries()) if (bid && !affords(other, bid.run)) book[other][site] = offer(other, site)
+        }
       }
     } else {
       const queue = [...sites.keys()].filter(site => short[site]).sort((a, b) => amounts[b] - amounts[a] || sites[a].open[1] - sites[b].open[1] || a - b)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { applyChange, comparePolicies, dispatch, evaluatePlan, nextStop, startDay } from '../src/engine/coordinator'
 import type { Command, DayState } from '../src/engine/coordinator'
 import { forecastDay } from '../src/engine/forecast'
-import type { Effect, Options, Plan, World } from '../src/engine/model'
+import type { Effect, Options, Plan, Snapshot, World } from '../src/engine/model'
 import { importSites } from '../src/engine/own-csv'
 import { findStops, newSetup, newVan, ownWorld } from '../src/engine/own-day'
 import type { Setup } from '../src/engine/own-day'
@@ -230,6 +230,40 @@ describe('a van that is repaired before its driver starts', () => {
       }
     }
   })
+})
+
+describe('a spending limit', () => {
+  const affordable = (snapshot: Snapshot, dailyBudget: number, policy: Options['policy'] = 'equal') => free.map(routing => {
+    const { proposal, rejections } = evaluatePlan(snapshot, { policy, routing, welfareWeight: 2.4, dailyBudget })
+    const plan = proposal?.plan
+    if (plan) expect(plan.metrics.cost).toBeLessThanOrEqual(dailyBudget + 1e-8)
+    return { onTime: plan?.metrics.onTime ?? 0, label: `$${dailyBudget} ${JSON.stringify(rejections.map(issues => issues.map(issue => issue.code)))}` }
+  })
+
+  it('leaves the van fleet a route when only one of two fits', () => {
+    const day = open([long, 'A,Annex,100,08:00,12:00,0', 'B,Annex,100,08:00,12:00,100', 'North Hall,Annex,0,08:00,12:00,100'], 200, [100, 100])
+    for (const budget of [25, 40, 47]) for (const { onTime, label } of affordable(day.snapshot, budget)) expect(onTime, label).toBe(budget < 46 ? 100 : 200)
+  })
+
+  it('never stops the van fleet from planning anything when central planning finds a route', () => {
+    const next = random(25)
+    const int = (min: number, max: number) => min + Math.floor(next() * (max - min + 1))
+    const days = Array.from({ length: 12 }, (_, round) => round % 4 === 3 ? initialSnapshot(createWorld(20261000 + round)) : open([long, ...Array.from({ length: int(2, 7) }, (_, index) => {
+      const opens = int(16, 22) * 30
+      const time = (at: number) => `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`
+      return `Site ${index},${neighbourhoods[int(0, neighbourhoods.length - 1)].name},${int(10, 120)},${time(opens)},${time(opens + int(2, 8) * 30)},${int(0, 4) * 25}`
+    })], int(50, 400), Array.from({ length: int(1, 3) }, () => int(2, 10) * 20)).snapshot)
+    let limited = 0
+    for (const [round, snapshot] of days.entries()) {
+      const { cost, onTime: most } = planRoutes(snapshot, { policy: 'equal', routing: 'central', welfareWeight: 2.4 }).metrics
+      for (const share of [.25, .5, .75]) {
+        const [central, swarm] = affordable(snapshot, Math.round(cost * share), 'equal')
+        if (central.onTime) expect(swarm.onTime, `day ${round}, ${swarm.label}`).toBeGreaterThan(0)
+        if (central.onTime && central.onTime < most) limited++
+      }
+    }
+    expect(limited).toBeGreaterThan(10)
+  }, 30_000)
 })
 
 describe('low-income requests on an own day', () => {
