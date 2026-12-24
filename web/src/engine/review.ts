@@ -104,7 +104,9 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
     const stopsSeen = new Set<string>()
     const depot = world.depot.point
     const origin = previous ? depot : anchors[vanId]?.point ?? depot
-    let unavailableUntil = van.shift[0]
+    // The van and its driver are counted apart. A repair can make the van ready before the driver's day begins.
+    let driverFrom = van.shift[0]
+    let unavailableUntil = driverFrom
     let repairUnknown = false
     for (const { change, at } of effects) {
       if (change.type === 'breakdown' && change.vanId === vanId) {
@@ -114,8 +116,10 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
           repairUnknown = false
         }
       } else if (change.type === 'delay' && change.vanId === vanId) {
+        driverFrom = Math.max(at, driverFrom) + change.minutes
         unavailableUntil = Math.max(at, unavailableUntil) + change.minutes
       }
+      unavailableUntil = Math.max(unavailableUntil, driverFrom)
     }
     if (repairUnknown) unavailableUntil = 1440
     const earliest = Math.max(world.now, unavailableUntil, previous?.returnAt ?? anchors[vanId]?.until ?? world.now)

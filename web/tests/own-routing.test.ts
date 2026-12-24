@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { applyChange, comparePolicies, dispatch, evaluatePlan, nextStop, startDay } from '../src/engine/coordinator'
 import type { Command, DayState } from '../src/engine/coordinator'
 import { forecastDay } from '../src/engine/forecast'
-import type { Options, Plan, World } from '../src/engine/model'
+import type { Effect, Options, Plan, World } from '../src/engine/model'
 import { importSites } from '../src/engine/own-csv'
 import { findStops, newSetup, newVan, ownWorld } from '../src/engine/own-day'
 import type { Setup } from '../src/engine/own-day'
 import { reviewPlan } from '../src/engine/review'
 import { planRoutes } from '../src/engine/routing'
-import { createWorld, initialSnapshot, neighbourhoods, random } from '../src/engine/world'
+import { availableAt, createWorld, initialSnapshot, neighbourhoods, random } from '../src/engine/world'
 import { checkTotals, openWorker } from './support'
 
 const short = 'name,neighbourhood,meals'
@@ -177,6 +177,58 @@ describe('a report that does not fit the day', () => {
     expect(together.day.snapshot).toEqual(apart.day.snapshot)
     expect(together.forecast).toEqual(apart.forecast)
     expect((await together.reload()).forecast).toEqual(together.forecast)
+  })
+})
+
+describe('a van that is repaired before its driver starts', () => {
+  const rows = [long, 'A,Annex,100,08:00,09:00,0', 'B,Annex,100,08:00,09:00,0', 'C,Annex,0,08:00,09:00,0']
+  const early = () => {
+    const setup = list(rows, 200, [1, 200])
+    return ownWorld({ ...setup, vans: [setup.vans[0], { ...setup.vans[1], out: 600 }] })
+  }
+
+  it('does not leave before the shift, and Review checks that by itself', () => {
+    const day = run(startDay(early()),
+      { type: 'disrupt', change: { type: 'breakdown', vanId: 'van-2' } },
+      { type: 'disrupt', change: { type: 'breakdown', vanId: 'van-2', minutes: 20 } })
+    each(day, (plan, label) => expect(plan.trips.map(trip => trip.vanId), label).toEqual(['van-1', 'van-1']))
+    // The same route planned for a van whose shift does start at 8:00.
+    const sooner = structuredClone(day.snapshot)
+    sooner.world.vans[1].shift = [480, sooner.world.vans[1].shift[1]]
+    const plan = planRoutes(sooner, { policy: 'equal', routing: 'swarm', welfareWeight: 2.4 })
+    expect(plan.trips.find(trip => trip.vanId === 'van-2')!.loadAt).toBe(500)
+    expect(reviewPlan(day.snapshot, plan).issues.filter(issue => issue.vanId === 'van-2').map(issue => issue.code)).toContain('availability')
+  })
+
+  it('comes back at the same time for the planner and for Review, whatever was reported', () => {
+    const next = random(4)
+    const int = (min: number, max: number) => min + Math.floor(next() * (max - min + 1))
+    const [van] = ownWorld(list(rows, 200, [200])).vans
+    const valid = planRoutes(initialSnapshot(early()), { policy: 'equal', routing: 'central', welfareWeight: 2.4 })
+    for (let round = 0; round < 300; round++) {
+      let at = 480
+      const shift: [number, number] = [int(32, 48) * 15, 840]
+      const effects = Array.from({ length: int(1, 5) }, (): Effect => {
+        at += int(0, 40)
+        const minutes = int(1, 60)
+        return { at, change: next() < .35 ? { type: 'delay', vanId: van.id, minutes }
+          : { type: 'breakdown', vanId: van.id, ...(next() < .5 ? { minutes } : {}) } }
+      })
+      const ready = availableAt({ ...van, shift }, effects, at)
+      const label = JSON.stringify({ shift, effects })
+      const late = effects.reduce((from, { at, change }) => change.type === 'delay' ? Math.max(from, at) + change.minutes : from, shift[0])
+      expect(ready, label).toBeGreaterThanOrEqual(late)
+      // A route that leaves at that minute passes, and one that leaves a minute sooner does not.
+      const world = early()
+      const snapshot = { ...initialSnapshot({ ...world, now: at, vans: world.vans.map(other => other.id === van.id ? { ...van, shift } : other) }), effects }
+      const [trip] = valid.trips
+      const tooEarly = (loadAt: number) => reviewPlan(snapshot, { ...valid, trips: [{ ...trip, vanId: van.id, start: loadAt, loadAt }] })
+        .issues.some(issue => issue.code === 'availability')
+      if (ready < 1440) {
+        expect(tooEarly(ready), label).toBe(false)
+        if (ready > at) expect(tooEarly(ready - 1), label).toBe(true)
+      }
+    }
   })
 })
 
