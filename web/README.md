@@ -1,0 +1,50 @@
+# FoodEquity Swarm web
+
+A browser-only delivery simulator. The Toronto map, comparison, review, driver view and recorded results each have a URL. Start by reporting that Van 2 broke down. Replan, compare the three sharing rules, review the plan and approve it, then confirm the driver's first drop-off. The English and Traditional Chinese interfaces share the same locally saved delivery day.
+
+## Run locally
+
+Use Node 22.12 or 24 LTS and pnpm 10.34.9. From this directory:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open <http://localhost:5182>. The comparison shows all three rules under the selected routing method. Picking a rule during a disruption starts review with a CAD 450 spending limit. Review shows the two draft maps and their trade-off. Approve the revised dispatch, raise the limit to the first draft’s cost rounded up to the cent, or edit the limit manually. The driver can confirm all or part of the reserved meals and see the route plate fill. If the simulation is before the arrival time, confirmation advances it to that arrival first.
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+The build writes static assets to `dist/`. Playwright manages its own preview server on port 5182. The model integration tests use a temporary loopback HTTP server.
+
+## Data and experiment
+
+```sh
+pnpm build:data
+pnpm experiment
+```
+
+The data build needs Python 3 and curl. It downloads both official Toronto files into a temporary directory and writes the joined profiles, simplified GeoJSON, and source audit to `src/data/`. The source audit records the workbook rows, checks all 158 identifiers, and compares three original workbook cells per field with the generated data. Contains information licensed under the Open Government Licence – Toronto. [Source audit](src/data/sources.json)
+
+The fixed experiment contract is in `bench/parameters.json`. The experiment runs all 18 configurations on the same 200 days. `bench/results/` contains paired confidence intervals, individual days, small exhaustive comparisons and measured timings. To verify deterministic content in a separate directory run `pnpm experiment --output /path/to/a/scratch/directory`. Timing depends on the machine and workload. [Experiment details](bench/README.md)
+
+## Optional integrations
+
+`api/intake.ts` exports a Fetch-style POST handler for a server adapter. It stays disabled unless the server supplies `LLM_API_KEY`, `LLM_API_URL`, and `LLM_MODEL`. The browser interface uses rule-based intake. A server-hosted interface should tell the coordinator before sending a message to an OpenAI-compatible endpoint and present the validated response for explicit confirmation. The proxy has an in-process request limit and deadline. Tests exercise a fake server.
+
+`pnpm hermes:sync run.json --board board-slug` imports simulated task histories to a named, existing local Hermes board. Omit `--board` to use the local CLI's selected board. Imports are idempotent for the same task history. A changed history is a new archival card. The adapter uses documented Kanban commands without assigning tasks or starting an agent. It has been tested with a fake `hermes` executable. [Hermes Kanban](https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/kanban.md)
+
+## Implementation notes and credits
+
+See the [engine interface](src/engine/README.md) for event semantics and simulation assumptions. The worker computes all plans and the interface replays completed events. Results fetch the bundled benchmark summary only when opened. Geographic outlines are loaded on the map routes. Browser storage contains the starting world, replayable commands and language preference.
+
+`vercel.json` configures the static output, deep links and security headers. The optional intake API is independent of the five-screen demo. No hosted environment is configured in this repository.
+
+See [integrations and credits](../docs/integrations.md) for licenses.
