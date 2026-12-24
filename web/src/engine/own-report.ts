@@ -1,4 +1,5 @@
-import { normalize as readable } from './intake-numbers.ts'
+import { markUp, normalize as readable, shortName } from './intake-numbers.ts'
+import { explain } from './intake-words.ts'
 import { isApproximate, matchesMessage, parseIntake } from './intake.ts'
 import type { IntakeContext, Reading } from './intake.ts'
 import type { Disruption } from './model.ts'
@@ -56,10 +57,94 @@ function shared(name: string, text: string) {
   return undefined
 }
 
+type Site = IntakeContext['sites'][number]
+/** What is left of a name for the reader. 社区中心 and 社區中心 are one word to it, and so are "St. Mary" and "St Mary". */
+const heard = (name: string) => normalize(shortName(name)).split(/[\s.-]+/u).join('')
+export const soundsLike = (one: string, other: string) => heard(one) === heard(other)
+
+/**
+ * Sites the reader cannot tell apart. A name written exactly as in the list settles it, and the others step aside.
+ * Otherwise the first one stands for all of them, and `twins` says who else it could be.
+ */
+function tellApart(message: string, context: IntakeContext) {
+  const text = message.toLowerCase()
+  const twins = new Map<string, Site[]>()
+  const aside = new Set<Site>()
+  const groups = new Map<string, Site[]>()
+  for (const site of context.sites) groups.set(heard(site.name), [...groups.get(heard(site.name)) ?? [], site])
+  for (const alike of groups.values()) {
+    if (alike.length < 2) continue
+    const written = alike.filter(({ name }) => text.includes(name.trim().toLowerCase()))
+    const [kept] = written.length === 1 ? written : alike
+    if (written.length !== 1) twins.set(kept.id, alike)
+    for (const other of alike) if (other !== kept) aside.add(other)
+  }
+  return { twins, context: aside.size ? { ...context, sites: context.sites.filter(site => !aside.has(site)) } : context }
+}
+
+const placeOf = (change: Disruption) => 'vanId' in change ? change.vanId : 'siteId' in change ? change.siteId : ''
+const amountOf = (change: Disruption) => 'added' in change ? change.added : 'minutes' in change ? change.minutes : undefined
+
+/** Every count of people or minutes in a message, and whether it comes after the words that take something back. */
+function numbersIn(message: string, context: IntakeContext, people: boolean) {
+  const { text, items } = markUp(message, context.sites)
+  const takesBack = (end: number, count: number) => explain(text.slice(0, end), items.slice(0, count)).tags.has('correction')
+  if (!takesBack(text.length, items.length)) return undefined
+  const marked = [...text.matchAll(/[VSTDCPM]/gu)].flatMap(({ index }, at) => (people ? ['P', 'M'] : ['T']).includes(items[at].mark)
+    ? items[at].values.map(value => ({ value, after: takesBack(index + 1, at + 1) })) : [])
+  // "Sorry, 30" has a number without a unit. It counts whatever is being corrected.
+  const { unread } = explain(text, items)
+  const bare = unread.length ? markUp(`${unread.join(' ')} people`, []).items.flatMap(item => item.mark === 'P' ? item.values : []) : []
+  return [...marked, ...bare.map(value => ({ value, after: true }))]
+}
+
+/**
+ * "20 more, sorry, 30" gives the old number and the new one. The question offers both, and neither when only the old one is there.
+ * The reader itself belongs to the recorded reading check, so this works on its answer.
+ */
+function corrected(message: string, context: IntakeContext, reading: Reading): Reading {
+  if (reading.status === 'confirm' || !reading.choices || reading.choices[0].type === 'donation') return reading
+  const [first] = reading.choices
+  const numbers = numbersIn(message, context, first.type === 'surge')
+  const values = [...new Set(numbers?.map(({ value }) => value))]
+  const offered = reading.choices.map(amountOf).filter(amount => amount !== undefined)
+  if (!numbers || !offered.length) return reading
+  const [ask, choose] = han.test(message)
+    ? [(old: string) => `訊息說 ${old} 不對，正確的數字是多少？`, `訊息中間有更正，到底${first.type === 'surge' ? '多了幾人' : '是幾分鐘'}？`]
+    : [(old: string) => `The message takes back ${old}. What is the right number?`,
+      `The message corrects itself. ${first.type === 'surge' ? 'How many more guests are there' : 'How many minutes is it'}?`]
+  const same = reading.choices.every(choice => choice.type === first.type && placeOf(choice) === placeOf(first))
+  // What was taken back may be the site, the van or how long a repair takes. That question is already asked.
+  if (same && offered.length === reading.choices.length && numbers.length && numbers.every(({ after }) => !after)) return { status: 'clarify', question: ask(values.join(', ')) }
+  if (values.every(value => offered.includes(value))) return reading
+  if (!same || values.length > 4) return { status: 'clarify', question: same ? choose : reading.question }
+  return { ...reading, question: choose, choices: [
+    ...values.map(value => ({ ...first, [first.type === 'surge' ? 'added' : 'minutes']: value }) as Disruption),
+    ...reading.choices.filter(choice => amountOf(choice) === undefined),
+  ] }
+}
+
 /** `parseIntake` for a list with any site names. Names it can already find are read exactly as before. */
 export function readReport(message: string, context: IntakeContext): Reading {
+  const { twins, context: known } = tellApart(message, context)
+  const reading = readNamed(message, known)
+  const changes = reading.status === 'confirm' ? [reading.change] : reading.choices ?? []
+  if (!changes.some(change => twins.has(placeOf(change)))) return reading
+  const chinese = han.test(message)
+  const rough = reading.status === 'clarify' && reading.approximate ? { approximate: true as const } : {}
+  if (new Set(changes.map(amountOf)).size > 1) return { status: 'clarify', ...rough, question: chinese
+    ? '名單上有站點的名稱幾乎一樣。請照名單寫出站名，並只留一個數字。' : 'Some sites on the list have almost the same name. Write the name as it is on the list, with one number.' }
+  return {
+    status: 'clarify', ...rough,
+    question: chinese ? '名單上有站點的名稱幾乎一樣，是哪一站？' : 'Some sites on the list have almost the same name. Which one is it?',
+    choices: changes.flatMap(change => twins.get(placeOf(change))?.map(({ id }) => ({ ...change, siteId: id }) as Disruption) ?? [change]),
+  }
+}
+
+function readNamed(message: string, context: IntakeContext): Reading {
+  const read = (text: string, sites: IntakeContext) => corrected(text, sites, parseIntake(text, sites))
   const named = swap(message, context, whole)
-  const reading = parseIntake(named.message, named.context)
+  const reading = read(named.message, named.context)
   if (reading.status === 'confirm') return reading
   const answer: Reading = { ...reading, question: named.restore(reading.question) }
   if (named.message !== message || !han.test(message)) return answer
@@ -68,7 +153,7 @@ export function readReport(message: string, context: IntakeContext): Reading {
   const guess = swap(message, { ...context, sites: context.sites.filter(site => needsHelp(site.name) && shared(normalize(site.name), normalize(message))?.length === best) }, shared)
   const [site, ...others] = guess.context.sites
   if (!site || others.length) return answer
-  const second = parseIntake(guess.message, { ...context, sites: context.sites.map(item => item.id === site.id ? site : item) })
+  const second = read(guess.message, { ...context, sites: context.sites.map(item => item.id === site.id ? site : item) })
   if (second.status === 'clarify') return { ...second, question: guess.restore(second.question) }
   const { name } = context.sites.find(item => item.id === site.id)!
   return { status: 'clarify', question: `是指「${name}」嗎？`, choices: [second.change] }
@@ -76,10 +161,12 @@ export function readReport(message: string, context: IntakeContext): Reading {
 
 /** The server's check of a change a model proposed, for the same names. */
 export function supportsChange(message: string, change: Disruption, context: IntakeContext) {
-  const named = swap(message, context, whole)
+  const { twins, context: known } = tellApart(message, context)
+  if ('siteId' in change && twins.has(change.siteId)) return false
+  const named = swap(message, known, whole)
   return matchesMessage(named.message, change, named.context)
 }
 export function isRough(message: string, context: IntakeContext) {
-  const named = swap(message, context, whole)
+  const named = swap(message, tellApart(message, context).context, whole)
   return isApproximate(named.message, named.context)
 }

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, MessageSquareText, Send } from 'lucide-react'
 import { intakeResultSchema } from '../engine/intake'
-import { readReport } from '../engine/own-report'
+import neighbourhoods from '../data/neighbourhoods.json' with { type: 'json' }
+import { readReport, soundsLike } from '../engine/own-report'
 import type { IntakeContext, Reading } from '../engine/intake'
 import type { Disruption, World } from '../engine'
 import { disruptionName, siteName } from './format'
@@ -102,7 +103,11 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
     if (choices.length === 1) return length(choice) ? t(`Yes, ${length(choice)}`, `對，${length(choice)}`) : t('Yes', '對')
     if (choices.some(other => other.type !== choice.type)) return [disruptionName(choice, w, world.sites), length(choice)].filter(Boolean).join(' · ')
     if ('vanId' in choice && choices.some(other => 'vanId' in other && other.vanId !== choice.vanId)) return w.van(choice.vanId)
-    if ('siteId' in choice && choices.some(other => 'siteId' in other && other.siteId !== choice.siteId)) return siteName(world.sites.find(site => site.id === choice.siteId))
+    if ('siteId' in choice && choices.some(other => 'siteId' in other && other.siteId !== choice.siteId)) {
+      const [site, ...others] = [choice, ...choices].map(item => world.sites.find(site => 'siteId' in item && site.id === item.siteId)!)
+      const alike = others.some(other => other !== site && soundsLike(other.name, site.name))
+      return [siteName(site), alike && neighbourhoods.find(area => area.id === site.neighbourhoodId)?.name].filter(Boolean).join(' · ')
+    }
     if (choice.type === 'surge') return t(`${n(choice.added)} more`, `多 ${n(choice.added)} 人`)
     if (choice.type === 'donation') return t(`Usable for ${n(choice.usableFor)} minutes after pickup`, `取餐後可放 ${n(choice.usableFor)} 分鐘`)
     return length(choice) ?? t('Rest of the day', '今天都不能出車')

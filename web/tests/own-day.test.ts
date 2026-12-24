@@ -5,11 +5,12 @@ import { comparePolicies, dispatch, exportSession, nextStop, remainingDemand, re
 import type { Command, DayState } from '../src/engine/coordinator'
 import { forecastDay, replay, reviewOptions } from '../src/engine/forecast'
 import { total } from '../src/engine/model'
+import type { Disruption } from '../src/engine/model'
 import { closestAreas, decodeFile, findArea, importSites, placeDraft, readTime, templateSites, writeSites } from '../src/engine/own-csv'
 import { cityShare, findStops, findWarnings, freeName, limits, newFood, newPlace, newSetup, newVan, ownWorld, setupSchema, totals } from '../src/engine/own-day'
 import type { Place, Setup } from '../src/engine/own-day'
 import { planRoutes } from '../src/engine/routing'
-import { readReport } from '../src/engine/own-report'
+import { readReport, supportsChange } from '../src/engine/own-report'
 import { parseIntake } from '../src/engine/intake'
 import { createWorld, neighbourhoods, random } from '../src/engine/world'
 import { checkTotals } from './support'
@@ -346,6 +347,79 @@ describe('one-sentence reports about own sites', () => {
     // Own sites have no numbers, so a number never picks one.
     expect(readReport('Site 3 has 20 more people', context)).toMatchObject({ status: 'clarify' })
     expect(readReport('3 號車故障', context)).toMatchObject({ status: 'clarify', question: expect.stringContaining('今天沒有 3 號車') })
+  })
+
+  describe('names that look alike', () => {
+    const alike = { vans, sites: [
+      { id: 'place-1', name: '社区中心' }, { id: 'place-2', name: '社區中心' }, { id: 'place-3', name: '北站' }, { id: 'place-4', name: 'St. Mary Hall' },
+      { id: 'place-5', name: 'St Mary Hall' }, { id: 'place-6', name: 'East · Kitchen' }, { id: 'place-7', name: 'West · Kitchen' },
+    ] }
+    const more = (siteId: string, added = 20) => ({ type: 'surge', siteId, added })
+
+    it.each([
+      ['社區中心多了20人', more('place-2')],
+      ['社区中心多了20人', more('place-1')],
+      ['20 more people at 社區中心', more('place-2')],
+      ['通往社区中心的道路封閉30分鐘', { type: 'closure', siteId: 'place-1', minutes: 30 }],
+      ['St. Mary Hall has 20 more people', more('place-4')],
+      ['20 more people at st mary hall', more('place-5')],
+      ['West · Kitchen has 20 more people', more('place-7')],
+      ['北站多了20人', more('place-3')],
+    ])('takes the site whose name is written exactly: %s', (message, expected) => {
+      expect(readReport(message, alike)).toEqual({ status: 'confirm', change: expected })
+      expect(supportsChange(message, expected as Disruption, alike)).toBe(true)
+    })
+
+    it.each([
+      ['社區 中心多了20人', ['place-1', 'place-2']],
+      ['社区中心和社區中心都多了20人', ['place-1', 'place-2']],
+      ['20 more people at St-Mary Hall', ['place-4', 'place-5']],
+      ['20 more people at Kitchen', ['place-6', 'place-7']],
+    ])('asks which one it is, and never takes the first: %s', (message, sites) => {
+      const reading = readReport(message, alike)
+      expect(reading).toMatchObject({ status: 'clarify', question: expect.stringMatching(/哪一站|Which one/u) })
+      expect(reading.choices).toEqual(sites.map(siteId => more(siteId)))
+      for (const siteId of sites) expect(supportsChange(message, more(siteId) as Disruption, alike)).toBe(false)
+    })
+
+    it('does not ask when only one site has the name, in either script', () => {
+      const one = { vans, sites: alike.sites.slice(1, 3) }
+      for (const message of ['社區中心多了20人', '社区中心多了20人']) expect(readReport(message, one)).toEqual({ status: 'confirm', change: more('place-2') })
+    })
+  })
+
+  describe('messages that correct themselves', () => {
+    const own = { vans, sites: [{ id: 'place-1', name: '東站' }, { id: 'place-2', name: 'Annex' }, { id: 'place-3', name: '北站' }] }
+    const amounts = (message: string) => {
+      const reading = readReport(message, own)
+      expect(reading.status, message).toBe('clarify')
+      return reading.choices?.map(choice => 'added' in choice ? choice.added : 'minutes' in choice ? choice.minutes : undefined) ?? []
+    }
+
+    it.each([
+      ['東站多了20人，不對，30人', [20, 30]],
+      ['東站多了20人，不對，是30', [20, 30]],
+      ['東站多了二十人，說錯了，三十', [20, 30]],
+      ['20 more people at Annex, sorry, 30', [20, 30]],
+      ['Annex has 20 more people, I mean 30 more, actually 35', [20, 30, 35]],
+      ['2 號車會晚20分鐘，不對，30', [20, 30]],
+      ['Van 2 broke down, 40 minutes, correction, 60 minutes', [40, 60, undefined]],
+      ['Road to Annex closed for 30 minutes, sorry, 45', [30, 45]],
+    ])('offers the old and the new number: %s', (message, expected) => expect(amounts(message)).toEqual(expected))
+
+    it.each(['東站多了20人，不對', '20 more people at Annex, scratch that', '2 號車會晚20分鐘，說錯了'])('asks again when the only number is taken back: %s', message => {
+      expect(amounts(message)).toEqual([])
+      expect(readReport(message, own)).toMatchObject({ question: expect.stringContaining('20') })
+    })
+
+    it('keeps the question when something else is corrected, and does not ask without a correction', () => {
+      expect(readReport('東站多了20人，不對，是北站', own).choices).toEqual(['place-1', 'place-3'].map(siteId => ({ type: 'surge', siteId, added: 20 })))
+      expect(amounts('Van 2 broke down, 40 minutes, sorry, all day')).toEqual([40, undefined])
+      // The number after "no" is the new one.
+      expect(amounts('不對，東站多了20人')).toEqual([20])
+      expect(readReport('東站多了20人', own)).toEqual({ status: 'confirm', change: { type: 'surge', siteId: 'place-1', added: 20 } })
+      expect(readReport('Sorry, 20 more people at Annex', own)).toEqual({ status: 'confirm', change: { type: 'surge', siteId: 'place-2', added: 20 } })
+    })
   })
 
   it('reads the simulated sites exactly as before', () => {
