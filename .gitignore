@@ -1,0 +1,33 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials/
+secrets/
+private/
+.private/
+
+# Sensitive business or legal material
+contracts/
+legal/
+quotations/
+
+# Dependencies, build, and local tools
+node_modules/
+.venv/
+venv/
+__pycache__/
+dist/
+build/
+coverage/
+.DS_Store
+*.log
+
+# IDE
+.idea/
+*.swp
