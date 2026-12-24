@@ -221,9 +221,12 @@ function snapshotAtCurrentPositions(state: DayState, effects: Effect[] = state.s
   }))
   const baseline = Object.fromEntries(state.approved.plan.trips.flatMap(trip =>
     trip.stops.map((stop, order) => [stop.siteId, { vanId: trip.vanId, order }])))
+  const departed = { ...state.snapshot.departed }
   for (const trip of state.approved.plan.trips) {
     const effectiveClock = Math.min(world.now, nextStop(state, trip.vanId)?.arrive ?? world.now)
-    if (trip.depart > effectiveClock || trip.returnAt <= effectiveClock) continue
+    if (trip.depart > effectiveClock) continue
+    departed[trip.vanId] = (departed[trip.vanId] ?? 0) + 1
+    if (trip.returnAt <= effectiveClock) continue
     const van = world.vans.find(van => van.id === trip.vanId)!
     const anchor = anchors[trip.vanId]
     const homeDistance = distance(anchor.point, world.depot.point)
@@ -240,7 +243,7 @@ function snapshotAtCurrentPositions(state: DayState, effects: Effect[] = state.s
     }
     for (const [batchId, meals] of cargo) if (meals > 0) holds.push({ batchId, vanId: van.id, meals, until: returnAt })
   }
-  return { ...state.snapshot, anchors, baseline, receipts, holds, accruedCost: state.snapshot.accruedCost + accruedTripCost(state) }
+  return { ...state.snapshot, anchors, baseline, receipts, holds, departed, accruedCost: state.snapshot.accruedCost + accruedTripCost(state) }
 }
 
 function suspend(state: DayState, emit: Emit, reason: string, snapshot: Snapshot) {

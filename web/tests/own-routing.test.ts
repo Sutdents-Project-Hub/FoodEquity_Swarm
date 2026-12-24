@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { applyChange, comparePolicies, dispatch, startDay } from '../src/engine/coordinator'
+import { applyChange, comparePolicies, dispatch, evaluatePlan, nextStop, startDay } from '../src/engine/coordinator'
 import type { Command, DayState } from '../src/engine/coordinator'
+import { forecastDay } from '../src/engine/forecast'
+import type { Options } from '../src/engine/model'
 import { importSites } from '../src/engine/own-csv'
 import { newSetup, newVan, ownWorld } from '../src/engine/own-day'
 import type { Setup } from '../src/engine/own-day'
+import { reviewPlan } from '../src/engine/review'
+import { planRoutes } from '../src/engine/routing'
 import { createWorld, initialSnapshot } from '../src/engine/world'
 import { openWorker } from './support'
 
@@ -19,6 +23,58 @@ function list(rows: string[], food: number | Food, capacities = [300]): Setup {
 const open = (...of: Parameters<typeof list>) => startDay(ownWorld(list(...of)))
 const run = (day: DayState, ...commands: Command[]) => commands.reduce(dispatch, day)
 const mealsAt = (stop: { portions: { meals: number }[] }) => stop.portions.reduce((sum, portion) => sum + portion.meals, 0)
+
+describe('two loads a day for each van, whatever plan they belong to', () => {
+  const options: Options = { policy: 'equal', routing: 'swarm', welfareWeight: 2.4 }
+  const approve = (day: DayState) => {
+    const planned = run(day, { type: 'plan', options })
+    return planned.proposal ? run(planned, { type: 'approve', taskId: planned.proposal.taskId }) : planned
+  }
+  const confirm = (day: DayState) => {
+    const stop = nextStop(day, 'van-1')!
+    return run(day, { type: 'advance', minutes: stop.arrive - day.snapshot.world.now }, { type: 'deliver', vanId: 'van-1', stopId: stop.id, meals: mealsAt(stop) })
+  }
+
+  it('plans no third trip after a setback, and Review counts for itself', () => {
+    let day = confirm(confirm(approve(open([short, '東站,Annex,900'], 900))))
+    expect(day.snapshot.receipts.map(receipt => [receipt.at, receipt.portions.reduce((sum, portion) => sum + portion.meals, 0)])).toEqual([[540, 300], [577, 300]])
+    day = run(day, { type: 'disrupt', change: { type: 'surge', siteId: 'place-1', added: 20 } })
+    expect(day.snapshot.departed).toEqual({ 'van-1': 2 })
+    const planned = run(day, { type: 'plan', options })
+    expect(planned.proposal).toBeUndefined()
+    expect(planned.reviewTrace!.plans.flatMap(plan => plan.unmet.map(entry => entry.code))).toEqual(['trips', 'trips', 'trips'])
+    expect(forecastDay({ day: planned }).blocked).toBe('trips')
+    // A plan made as if the van had loads left is turned down by Review alone.
+    const forgotten = planRoutes({ ...day.snapshot, departed: {} }, options)
+    expect(forgotten.trips).toHaveLength(1)
+    expect(reviewPlan(day.snapshot, forgotten).issues.map(issue => issue.code)).toContain('van')
+    // Tomorrow every van starts again.
+    expect(run(day, { type: 'advance', minutes: 1440 }, { type: 'next-day' }).snapshot.departed).toEqual({})
+  })
+
+  it('keeps the second load for a replan when only the first one has left', () => {
+    let day = confirm(approve(open([short, '東站,Annex,900'], 900)))
+    day = approve(run(day, { type: 'disrupt', change: { type: 'surge', siteId: 'place-1', added: 20 } }))
+    expect(day.snapshot.departed).toEqual({ 'van-1': 1 })
+    expect(day.approved!.plan.trips).toHaveLength(1)
+    // A load that has not left the depot yet is not used up.
+    const waiting = run(approve(open([short, '東站,Annex,900'], 900)), { type: 'disrupt', change: { type: 'surge', siteId: 'place-1', added: 20 } })
+    expect(waiting.snapshot.departed).toEqual({})
+    expect(approve(waiting).approved!.plan.trips).toHaveLength(2)
+  })
+
+  it('counts loads on the simulated day too', () => {
+    let day = startDay(createWorld())
+    day = run(day, { type: 'plan', options })
+    day = run(day, { type: 'approve', taskId: day.proposal!.taskId }, { type: 'advance', minutes: 40 }, { type: 'disrupt', change: { type: 'delay', vanId: 'van-1', minutes: 20 } })
+    const left = Object.fromEntries(Object.entries(day.snapshot.departed))
+    expect(Object.values(left).some(Boolean)).toBe(true)
+    const { proposal } = evaluatePlan(day.snapshot, options)
+    for (const van of day.snapshot.world.vans) {
+      expect((left[van.id] ?? 0) + proposal!.plan.trips.filter(trip => trip.vanId === van.id).length).toBeLessThanOrEqual(2)
+    }
+  })
+})
 
 describe('a report that does not fit the day', () => {
   const plan = { type: 'plan', options: { policy: 'equal', routing: 'swarm', welfareWeight: 2.4 } } as const

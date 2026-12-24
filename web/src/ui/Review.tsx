@@ -186,6 +186,7 @@ function ReviewStory({ state, forecast, w, busy, reduced, settings, replan, appr
   const finished = ready && !proposal.plan.trips.length
   const canCompare = done && first && reviewed && first !== reviewed && !!returned
   const refused = done && !proposal && !approved && !!blocked
+  const stuck = refused && blocked !== 'limit'
   const outdated = done && !!task && !proposal && !approved && !blocked
   // Confirmed drops replace the figures the plan was approved with.
   const displayDraft = approved && current ? { ...current, trips: approved.plan.trips } : done ? reviewed ?? draft : draft
@@ -278,12 +279,12 @@ function ReviewStory({ state, forecast, w, busy, reduced, settings, replan, appr
           t(' Set low for this demo, so you can watch Review return a plan. It is not a real food bank’s budget.', '這是刻意設低的示範值，用來展示審查退回，不是食物銀行的真實預算。')}</p>}
         {ready && !choosing && !finished && <button type="button" className="primary" onClick={() => approve(proposal.taskId)}>{t('Approve dispatch', '核准送餐')} <Check size={19} /></button>}
         {done && approved && !budgetEdited && !held.length && <button type="button" className="primary" onClick={goDrive}>{t('Open driver view', '開啟司機畫面')} <ArrowRight size={19} /></button>}
-        {(finished || (refused && blocked === 'vans' && !budgetEdited)) && <button type="button" className="primary" disabled={busy} onClick={closeDay}><Sunset size={19} />{t('Close the day', '結束今天的送餐')}</button>}
-        {refused && blocked === 'vans' && !budgetEdited ? <button type="button" className="subtle" onClick={goToday}>{t('Report a repair time', '回報修車時間')}</button>
+        {(finished || (stuck && !budgetEdited)) && <button type="button" className="primary" disabled={busy} onClick={closeDay}><Sunset size={19} />{t('Close the day', '結束今天的送餐')}</button>}
+        {stuck && !budgetEdited ? blocked === 'vans' && <button type="button" className="subtle" onClick={goToday}>{t('Report a repair time', '回報修車時間')}</button>
           : refused && raisedLimit !== undefined && !budgetEdited ? <button type="button" className="primary" disabled={busy} onClick={() => replan(raisedLimit)}>{t(`Raise the limit to ${cash(raisedLimit)}, use the first draft`, `上限提高到 ${cash(raisedLimit)}，改用第一版`)}</button>
           : done && !ready && (!approved || budgetEdited || held.length > 0) && <button type="button" className="primary" disabled={busy} onClick={() => replan()}>
             {held.length > 0 && !budgetEdited ? t('Plan the rest again', '重新規劃其餘站點') : !reviewed && state.snapshot.effects.length ? t('Replan delivery', '重新規劃送餐') : t('Review a plan', '審查送餐方案')} <ArrowRight size={19} /></button>}
-        {done && !ready && !reviewed && blocked !== 'vans' && <button type="button" className="subtle" onClick={goCompare}>{t('Compare sharing rules', '比較分配規則')}</button>}
+        {done && !ready && !reviewed && !stuck && <button type="button" className="subtle" onClick={goCompare}>{t('Compare sharing rules', '比較分配規則')}</button>}
         {live && !approved && current && <InForce plan={current} pending={!!proposal} w={w} goDrive={goDrive} />}
         </>}
       </section>

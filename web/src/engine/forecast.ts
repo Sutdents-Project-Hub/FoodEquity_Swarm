@@ -5,7 +5,7 @@ import { measure } from './metrics'
 import { outstanding, total, zero } from './model'
 import type { Leg, Options, Plan, Snapshot, Stop, Trip, Unmet } from './model'
 import { demoBudget, demoRule, parameters as p } from './parameters'
-import { availableAt, closureDelay, distance, travelTime } from './world'
+import { availableAt, closureDelay, distance, loadsLeft, travelTime } from './world'
 
 /**
  * Where the day stands.
@@ -17,8 +17,8 @@ export type Stage = 'estimate' | 'reviewed' | 'returned' | 'approved' | 'lapsed'
 
 export type Forecast = {
   stage: Stage
-  /** What stopped the last review: its spending limit, or no van that can reach anyone. */
-  blocked?: 'limit' | 'vans'
+  /** What stopped the last review: its spending limit, no van that can reach anyone, or vans that have made all their trips. */
+  blocked?: 'limit' | 'vans' | 'trips'
   /** `before` is the plan in force when the latest setback was reported. `unchanged` carries it on regardless. */
   current?: Plan; before?: Plan; unchanged?: Plan
   /** Meals each van can still hand over at its next stop. */
@@ -71,10 +71,14 @@ function planInForce(day: DayState) {
 }
 
 /** Why the last review ended without a plan to approve. */
-function obstacle({ reviewTrace, events }: DayState): Forecast['blocked'] {
+function obstacle({ reviewTrace, events, snapshot }: DayState): Forecast['blocked'] {
   if (!reviewTrace || events.findLast(event => event.taskId === reviewTrace.taskId)?.type !== 'human-required') return undefined
   const [first] = reviewTrace.plans
-  return first.trips.length && first.options.dailyBudget !== undefined ? 'limit' : 'vans'
+  if (first.trips.length && first.options.dailyBudget !== undefined) return 'limit'
+  const { world, effects, departed } = snapshot
+  // A repair only helps when that van still has a trip left.
+  const waiting = world.vans.some(van => loadsLeft(van, departed) && availableAt(van, effects, world.now) > world.now)
+  return !waiting && first.unmet.some(entry => entry.code === 'trips') ? 'trips' : 'vans'
 }
 
 function stageOf(day: DayState): Stage {

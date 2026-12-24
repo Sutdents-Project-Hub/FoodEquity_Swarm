@@ -77,6 +77,7 @@ export function explanation(code: Unmet['code'], { t }: Words) {
     'stock-timing': t('The meals are ready too late for this stop.', '餐點備妥時已來不及送到本站。'),
     fixed: t('The fixed morning routes do not reach this stop.', '固定早班路線送不到本站。'),
     budget: t('Reaching this stop would exceed the spending limit.', '送餐到本站會超出支出上限。'),
+    trips: t('The vans have made all their trips for today.', '車輛今天的趟數都用完了。'),
     vehicle: t('The van carrying these meals is out of service.', '載這些餐點的車輛無法出車。'),
     unplanned: t('More guests came than the plan expected.', '來的人比原先安排的多。'),
     short: t('The driver handed over fewer meals than planned.', '司機實際送達的份數比安排的少。'),
@@ -101,6 +102,7 @@ export const ownIncomeNote = ({ t, pct }: Words, share: number) => t(
 export const noPlanReason = (blocked: Forecast['blocked'], { dailyBudget }: Options, { t, cash }: Words) =>
   blocked === 'limit' && dailyBudget !== undefined
     ? t(`No delivery fits the ${cash(dailyBudget)} limit. Raise it or remove it.`, `支出上限 ${cash(dailyBudget)} 內排不出方案。可以提高或取消上限。`)
+    : blocked === 'trips' ? t('The vans have made all their trips for today, so nobody else can be served.', '車輛今天的趟數都用完了，不能再送其他人。')
     : t('No van can reach another site today. Wait for a repair, or close the day.', '今天沒有車能再送到任何一站。可以等車修好，或結束今天的送餐。')
 
 /** Vans whose next drop can no longer be confirmed, because the site or the shift has ended. */

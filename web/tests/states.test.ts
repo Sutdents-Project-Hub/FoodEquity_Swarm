@@ -49,9 +49,10 @@ describe('what Review may approve', () => {
     approve(page)
     while (upcoming(page.day).length) confirm(page, upcoming(page.day)[0])
     if (reason !== 'everyone has a meal') {
-      // Four meals are left over. While they are still good, a person is asked. Once they expire, the round is done.
+      // Four meals are left over, and every van has made its two trips. While the meals are still good, a person is asked.
+      // Once they expire, the round is done.
       page.send({ type: 'plan', options: weighted })
-      expect(page.forecast.blocked).toBe('vans')
+      expect(page.forecast.blocked).toBe('trips')
       page.send({ type: 'advance', minutes: Math.max(...world.stock.map(batch => batch.useBy)) + 1 - page.day.snapshot.world.now })
     }
     page.send({ type: 'plan', options: weighted })

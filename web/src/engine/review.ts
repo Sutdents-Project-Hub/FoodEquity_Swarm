@@ -96,7 +96,8 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
     const vanId = trip.vanId
     const van = world.vans.find(candidate => candidate.id === vanId)
     const previous = previousTrips.get(vanId)
-    if (!van || (previous?.count ?? 0) >= (van.tripLimit ?? 2)) {
+    // Loads that left under an earlier plan still count towards the van's day.
+    if (!van || (snapshot.departed[vanId] ?? 0) + (previous?.count ?? 0) >= (van.tripLimit ?? 2)) {
       fail('van', `Unknown van or trip limit exceeded for ${vanId}.`, vanId)
       continue
     }

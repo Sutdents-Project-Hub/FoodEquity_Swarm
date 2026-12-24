@@ -3,7 +3,7 @@ import type { Batch, Demand, Leg, Options, Plan, Portion, Receipt, Site, Snapsho
 import { parameters as p } from './parameters'
 import { dayEnd, firstLoad, paceOf, searchBudget, smallDrop } from './hours'
 import { allocate } from './policy'
-import { availableAt, closureDelay, distance, travelTime } from './world'
+import { availableAt, closureDelay, distance, loadsLeft, travelTime } from './world'
 import { measure } from './metrics'
 
 type Timing = { site: Site; ready: number; arrive: number; maxStock: number }
@@ -39,9 +39,10 @@ function buildPlan(snapshot: Snapshot, options: Options, ceiling: number, econom
   const stock = inventory(snapshot)
   // Explain both waves using the same starting supply used to set the first targets.
   const availableMeals = stock.reduce((sum, lot) => sum + lot.meals, 0)
-  const first = planWave(snapshot, options, stock, 1, ceiling, economy, tidying)
-  const { world } = snapshot
-  const vans = world.vans.filter(van => (van.tripLimit ?? 2) > 1)
+  const { world, departed } = snapshot
+  const able = (loads: number) => world.vans.filter(van => loadsLeft(van, departed) >= loads)
+  const first = planWave({ ...snapshot, world: { ...world, vans: able(1) } }, options, stock, 1, ceiling, economy, tidying)
+  const vans = able(2)
   if (!vans.length || !first.stock.length || !first.unmet.length) return assemble(first.trips, first.unmet)
   const reserved: Receipt[] = first.trips.flatMap(trip => trip.stops.map(stop => ({
     taskId: 'first-load', stopId: stop.id, siteId: stop.siteId, vanId: trip.vanId, at: stop.arrive, portions: stop.portions,
@@ -62,7 +63,8 @@ function buildPlan(snapshot: Snapshot, options: Options, ceiling: number, econom
       served.set(stop.siteId, (served.get(stop.siteId) ?? 0) + stop.portions.reduce((sum, portion) => sum + portion.meals, 0))
     }
     const reasons = unmet.map(entry => ({
-      ...entry, details: { ...entry.details, planned: served.get(entry.siteId) ?? 0,
+      ...entry, ...(able(1).length ? {} : { code: 'trips' as const, reason: 'Every van has already left with its last load.' }),
+      details: { ...entry.details, planned: served.get(entry.siteId) ?? 0,
         target: total(first.targets[entry.siteId]), availableMeals, requested: (served.get(entry.siteId) ?? 0) + total(entry) },
     }))
     return {

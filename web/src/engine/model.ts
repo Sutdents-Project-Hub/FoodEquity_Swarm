@@ -103,7 +103,7 @@ export const tripSchema = z.object({
 }).strict()
 export const unmetSchema = z.object({
   siteId: id, lowIncome: count, other: count,
-  code: z.enum(['supply', 'share', 'window', 'expiry', 'capacity', 'stock-timing', 'fixed', 'budget', 'vehicle', 'unplanned',
+  code: z.enum(['supply', 'share', 'window', 'expiry', 'capacity', 'stock-timing', 'fixed', 'budget', 'trips', 'vehicle', 'unplanned',
     'short', 'unconfirmed', 'unsent']),
   reason: z.string().min(1),
   details: z.object({ requested: count, planned: count, target: count, opensAt: minute, closesAt: minute,
@@ -139,6 +139,8 @@ export type Snapshot = {
   receipts: Receipt[]
   holds: { batchId: string; vanId: string; meals: number; until: number }[]
   accruedCost: number
+  /** Loads each van has already left the depot with today, whichever plan they belonged to. */
+  departed: Record<string, number>
   baseline: Record<string, { vanId: string; order: number }>
 }
 

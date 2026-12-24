@@ -297,7 +297,7 @@ export default function Today({ state, forecast, w, busy, reduced, onDisrupt, on
               <div className="no-plan" role="status">{last && <p><strong>{t('No plan to approve', '沒有可核准的方案')}</strong></p>}<p>{noPlanReason(blocked, state.options, w)}</p></div>
               {blocked === 'limit' ? <button type="button" ref={nextStep} className="primary" onClick={onReview}>{t('Change the limit', '調整支出上限')} <ArrowRight size={18} /></button> : <>
                 <button type="button" ref={nextStep} className="primary" disabled={busy} onClick={onClose}><Sunset size={18} />{t('Close the day', '結束今天的送餐')}</button>
-                {!disruptions && <button type="button" className="subtle" onClick={() => setDisruptions(true)}>{t('Report a repair time', '回報修車時間')}</button>}
+                {!disruptions && blocked === 'vans' && <button type="button" className="subtle" onClick={() => setDisruptions(true)}>{t('Report a repair time', '回報修車時間')}</button>}
               </>}
             </> : !replanned ? <>
               {stage === 'lapsed' && <p className="no-plan">{t('A drop was confirmed late, so the approved times no longer hold.', '有一站晚登記送達，核准的時間已經不準。')}</p>}
@@ -343,7 +343,7 @@ export default function Today({ state, forecast, w, busy, reduced, onDisrupt, on
     </div>
     <section className="panel lower-panel" aria-labelledby="fleet-title">
       <div className="section-top"><h2 id="fleet-title"><Truck size={21} />{t('Delivery vans', '送餐車隊')}</h2>
-        {canDisrupt && !(stage === 'returned' && blocked === 'vans') && <button type="button" className="subtle" disabled={busy} onClick={onClose}><Sunset size={18} />{t('Close the day', '結束今天的送餐')}</button>}</div>
+        {canDisrupt && !(stage === 'returned' && blocked !== 'limit') && <button type="button" className="subtle" disabled={busy} onClick={onClose}><Sunset size={18} />{t('Close the day', '結束今天的送餐')}</button>}</div>
       <div className="fleet">{world.vans.map((van, index) => {
         const stops: { portions: { meals: number }[] }[] = closed ? receipts.filter(receipt => receipt.vanId === van.id)
           : plan?.trips.filter(trip => trip.vanId === van.id).flatMap(trip => trip.stops) ?? []

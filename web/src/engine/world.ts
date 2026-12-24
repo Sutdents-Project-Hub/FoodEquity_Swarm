@@ -79,8 +79,11 @@ export function initialSnapshot(world: World): Snapshot {
   const baseline = Object.fromEntries(validated.sites.map(site => [
     site.id, { vanId: site.morningVan, order: site.morningOrder },
   ]))
-  return { world: validated, effects: [], anchors: {}, receipts: [], holds: [], accruedCost: 0, baseline }
+  return { world: validated, effects: [], anchors: {}, receipts: [], holds: [], accruedCost: 0, departed: {}, baseline }
 }
+
+/** Loads a van can still take. Each van has two a day, and one that has left the depot is gone, whatever plan it was for. */
+export const loadsLeft = (van: Van, departed: Snapshot['departed']) => Math.max(0, (van.tripLimit ?? 2) - (departed[van.id] ?? 0))
 
 /** Delays and timed repairs add up. A repair time reported for a van that was out for the day brings it back. */
 export function availableAt(van: Van, effects: Effect[], from: number) {
