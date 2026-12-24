@@ -195,6 +195,71 @@ test('reads a report about a Chinese site name and sends nothing until asked', a
   expect(posts).toBe(0)
 })
 
+test('leaves the clock and the approved routes alone when a report does not fit', async ({ page }) => {
+  await openSetup(page, filled([301], 1, 301, () => ({ opens: 480, closes: 840 })))
+  await button(page, 'Plan this day').click()
+  await button(page, 'Review today’s plan').click()
+  await button(page, 'Approve dispatch').click()
+  await go(page, 'Today')
+  await expect(page.locator('.headcount')).toHaveText('0')
+  await button(page, 'Report a change').click()
+  await page.getByLabel('When').fill('13:45')
+  await expect(page.getByText('2 drops due before then are not confirmed', { exact: false })).toBeVisible()
+  await page.getByRole('textbox', { name: 'Or say it in one sentence' }).fill('50 extra meals ready in 30 minutes, good for 2 hours')
+  await button(page, 'Read message').click()
+  await button(page, /^Apply change/).click()
+  await expect(page.getByRole('alert')).toHaveText('That report does not fit today, so nothing changed.')
+  const { commands } = await page.evaluate(() => JSON.parse(localStorage.getItem('foodequity-own-session-v1')!))
+  expect(commands.map((command: { type: string }) => command.type)).not.toContain('advance')
+  await page.reload()
+  await expect(page.locator('.headcount')).toHaveText('0')
+  await expect(button(page, 'Plan the rest again')).toBeHidden()
+  await go(page, 'Drive')
+  await expect(page.getByText('291', { exact: false }).first()).toBeVisible()
+})
+
+for (const language of ['en', 'zh-Hant']) {
+  test(`asks which number and which site a report means on a phone (${language})`, async ({ page }) => {
+    const zh = language !== 'en'
+    const say = (en: string, chinese: string) => zh ? chinese : en
+    await page.setViewportSize({ width: 390, height: 844 })
+    const check = async () => {
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+      for (const answer of await page.locator('.intake-answers .subtle').all()) expect((await answer.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+    const names = ['社区中心', '社區中心', 'North Hall']
+    await openSetup(page, filled([50, 40, 30], 1, 120, (_, index) => ({ name: names[index] })), language)
+    await button(page, say('Plan this day', '開始規劃這一天')).click()
+    await button(page, say('Report a change', '回報狀況')).click()
+    const box = page.getByRole('textbox', { name: say('Or say it in one sentence', '或用一句話回報') })
+    const answers = page.locator('.intake-answers .subtle')
+    await box.fill(say('20 more people at North Hall, sorry, 30', 'North Hall多了20人，不對，30人'))
+    await button(page, say('Read message', '讀取訊息')).click()
+    await expect(answers).toHaveText([say('20 more', '多 20 人'), say('30 more', '多 30 人')])
+    await check()
+    await answers.last().click()
+    await expect(page.locator('.known-change')).toContainText(say('30 additional requests', '新增 30 份需求'))
+    await box.fill(say('20 more people at 社區中心', '社區中心多了20人'))
+    await button(page, say('Read message', '讀取訊息')).click()
+    await button(page, say('Apply change', '套用變更')).click()
+    await expect(page.locator('.impact')).toContainText('社區中心')
+    await expect(page.locator('.map-heading')).toContainText('140')
+  })
+
+  test(`says who is served when every site has equally many people waiting (${language})`, async ({ page }) => {
+    const zh = language !== 'en'
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openSetup(page, filled([100], 1, 50, () => ({ lowIncome: 50 })), language)
+    await button(page, zh ? '開始規劃這一天' : 'Plan this day').click()
+    await go(page, zh ? '比較' : 'Compare')
+    await expect(page.locator('.compare-takeaway')).toContainText(zh ? '人數都一樣，但等的人不同' : 'the same number waiting under all three rules, but not the same people')
+    await expect(page.locator('.compare-takeaway')).toContainText('100%')
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  })
+}
+
 test('works from an empty form to an approved plan by keyboard alone', async ({ page }) => {
   await openSetup(page)
   const reach = async (target: ReturnType<Page['locator']>) => {
