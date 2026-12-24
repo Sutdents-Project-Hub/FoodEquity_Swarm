@@ -1,6 +1,6 @@
 # FoodEquity Swarm web
 
-A browser-only delivery simulator. The Toronto map, comparison, review, driver view and recorded results each have a URL. Start by reporting that Van 2 broke down for the day, by picture or in one sentence such as "Van 2 broke down and is not coming back today". Replan, compare the three sharing rules, review the plan and approve it, then confirm the driver's first drop-off. The English and Traditional Chinese interfaces share the same locally saved delivery day.
+A delivery planner that runs in the browser, with a simulated demo day and a place for your own. The Toronto map, comparison, review, driver view and recorded results each have a URL. Start by reporting that Van 2 broke down for the day, by picture or in one sentence such as "Van 2 broke down and is not coming back today". Replan, compare the three sharing rules, review the plan and approve it, then confirm the driver's first drop-off. The English and Traditional Chinese interfaces share the same locally saved delivery day.
 
 ## Run locally
 
@@ -25,6 +25,23 @@ pnpm intake:check
 
 The build writes static assets to `dist/`. `dist/licenses.txt` holds the licences of the bundled packages and `dist/LICENSE.txt` this project's own licence. Playwright manages its own preview server on port 5194 and injects a fake Responses upstream. `e2e/demo.ts` computes the figures the tests expect from the engine and the recorded results, and prepares saved days that `e2e/states.spec.ts` opens. `tests/support.ts` holds the people and meals check that runs in every state. For an alternate local dev port, use `pnpm dev --port 5195`.
 
+## Your own day
+
+**Use your own sites** on Today opens `/setup`. Tap a neighbourhood or search for one, then type the meals each site needs. Add vans and food, set how long a van stays at each site, and press **Plan this day**. From then on every screen uses your data, and the badge says so. The form saves itself in this browser. **Back to the demo day** switches back without losing it.
+
+To bring sites from a spreadsheet, choose **Import a list** and paste the rows or pick a CSV file:
+
+| Column | Also accepted | Needed |
+| --- | --- | --- |
+| `name` | site, 站名 | Yes |
+| `neighbourhood` | area, 社區 | Yes, unless `lat` and `lng` are filled in |
+| `lat`, `lng` | latitude, longitude, 緯度, 經度 | Instead of a neighbourhood |
+| `meals` | people, 份數 | Yes |
+| `opens`, `closes` | from, to, 開始, 結束 | No. Blank means 9:00 to 12:00. Write times like 9:00 or 1:30 PM. |
+| `low_income_percent` | 低收入比例 | No. Blank uses the city's figure. |
+
+**Files and starting over** exports the whole form, opens it again on another computer, or clears it. [How an own day differs from the demo](../docs/architecture.md#a-food-banks-own-day)
+
 ## Data and experiment
 
 ```sh
@@ -48,8 +65,8 @@ When enabled, the interface discloses that the report goes to OpenAI. The server
 
 ## Implementation notes and credits
 
-See the [engine interface](src/engine/README.md) for event semantics and simulation assumptions. The worker computes all plans and the interface replays completed events. Results fetch the bundled benchmark summary only when opened. Geographic outlines are loaded on the map routes. Browser storage contains the starting world, replayable commands and language preference.
+See the [engine interface](src/engine/README.md) for event semantics and simulation assumptions. The worker computes all plans and the interface replays completed events. Results fetch the bundled benchmark summary only when opened. Geographic outlines are loaded on the map routes. Browser storage contains the starting world and replayable commands of the demo day and of your own day, the setup form and the language preference.
 
-`vercel.json` configures the static output, deep links and security headers. The optional intake API is independent of the five-screen demo. No hosted environment is configured in this repository.
+`vercel.json` configures the static output, deep links and security headers. The optional intake API is independent of the rest of the app. No hosted environment is configured in this repository.
 
 See [integrations and credits](../docs/integrations.md) for licenses.

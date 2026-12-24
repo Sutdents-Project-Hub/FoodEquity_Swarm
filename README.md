@@ -6,6 +6,10 @@ The GenHacks 2026 demo follows one Toronto food-bank delivery day. Break a van, 
 
 ![FoodEquity Swarm's Toronto delivery map and site list](docs/images/today.jpg)
 
+A food bank can also put in its own sites, vans and food, on the map or from a spreadsheet, then plan, approve and hand each driver a route to copy or print.
+
+![Setting up your own sites, vans and food on the map](docs/images/setup.jpg)
+
 [Rule comparison](docs/images/compare.jpg) · [Plan review](docs/images/review.jpg) · [Budget return](docs/images/review-return.jpg) · [Mobile driver view](docs/images/drive.jpg)
 
 ## Run
@@ -18,7 +22,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open <http://localhost:5182>. The demo runs in the browser without accounts or API keys. The delivery day is saved on this device.
+Open <http://localhost:5182>. The app runs in the browser without accounts or API keys. The demo day and your own day are saved separately, on this device only.
 
 ```sh
 pnpm lint
@@ -31,7 +35,7 @@ pnpm test:e2e
 
 ## Limits and evidence
 
-Toronto neighbourhood boundaries and profiles inform the map ([Open Government Licence – Toronto](https://www.toronto.ca/city-government/data-research-maps/open-data/open-data-licence/)). Sites, demand, routes, cost, timing and delivery receipts are simulated. The demo does not dispatch real vehicles or store information about individual guests. Results charts read the recorded benchmark in `web/bench/results`. Averaged over 200 days, central planning delivers 10 to 14 more meals on time per day than van teamwork, depending on the rule.
+Toronto neighbourhood boundaries and profiles inform the map ([Open Government Licence – Toronto](https://www.toronto.ca/city-government/data-research-maps/open-data/open-data-licence/)). On the demo day, sites, demand, routes, cost, timing and delivery receipts are simulated. On your own day, drive times and costs are still estimates. The app does not dispatch vehicles or store information about individual guests. Results charts read the recorded benchmark in `web/bench/results`. Averaged over 200 days, central planning delivers 10 to 14 more meals on time per day than van teamwork, depending on the rule.
 
 [Web setup](web/README.md) · [Architecture](docs/architecture.md) · [Design](docs/design.md) · [Evaluation](docs/evaluation.md) · [Competition notes](docs/competition.md) · [Data and credits](docs/integrations.md)
 

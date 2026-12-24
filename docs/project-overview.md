@@ -22,7 +22,9 @@ People who receive food are never recorded. Agents work only with totals per sit
 2. **Something goes wrong.** Pick a disruption, or type a message such as "Van 2 broke down, 40 minutes".
 3. **Compare who waits.** The same meals under three rules: equal shares, low-income areas first, weighted shares. Three small maps show the unmet requests of each, with the same three sites lettered on every map.
 4. **Approve.** The coordinator chooses the rule and approves the dispatch. Agents never dispatch by themselves.
-5. **Deliver.** Drivers confirm drops on a phone view. Unmet requests stay open for the next run and count in its priorities.
+5. **Deliver.** The coordinator copies or prints a route for each van. Drivers confirm drops on a phone view. Unmet requests stay open for the next run and count in its priorities.
+
+The demo day is simulated. Under **Use your own sites**, a food bank enters its own sites, vans and food and gets the same five steps for a real day.
 
 ## The idea that sets it apart
 
@@ -32,11 +34,12 @@ Many route tools let you set priorities, but the choice sits in the settings. Fo
 
 | Must work for the submission | Only if time remains | Out of scope |
 | --- | --- | --- |
-| Live map, five disruptions, three rules, three routing methods, review loop, approval, driver view, carried-over requests, experiment with backup van question, English and Traditional Chinese | Language model reading of messages, Hermes board sync, road distances from OpenStreetMap | Real dispatch, personal data, accounts, food safety certification, food temperature |
+| Live map, five disruptions, three rules, three routing methods, review loop, approval, driver view, carried-over requests, a food bank's own sites, vans and food with spreadsheet import, route sheets for drivers, experiment with backup van question, English and Traditional Chinese | Language model reading of messages, Hermes board sync, road distances from OpenStreetMap | Sending routes to drivers automatically, live vehicle tracking, sharing a day between devices, personal data, accounts, food safety certification, food temperature |
 
 ## Acceptance
 
 - A first-time visitor breaks a van and sees who would still be waiting within 60 seconds, without reading a paragraph.
+- A dispatcher puts in three sites, two vans and today's food and has an approved route to hand over within five minutes.
 - Changing the rule, the disruption or a site's request changes the plan by calculation. No scripted results.
 - No plan shown as reviewed breaks a hard limit: meals, van capacity, use-by time, driver hours, site opening hours. Property tests check this.
 - Meals are conserved. Delivered, late, discarded and undelivered add up to stock.

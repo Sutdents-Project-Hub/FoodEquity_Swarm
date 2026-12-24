@@ -12,6 +12,10 @@ web/
     review.ts      independent recalculation and limits
     coordinator.ts board, events and approval
     forecast.ts    where the day stands, and the plan before a setback, unchanged and replanned
+    hours.ts       when a day starts and ends, and how long the route search may take
+    own-day.ts     a food bank's own form, what is missing or impossible in it, and the day it makes
+    own-csv.ts     site lists in and out
+    own-report.ts  one-sentence reports for sites with any name
     metrics.ts
   src/data/        generated Toronto data with source and date
   src/main.tsx     application shell and routes
@@ -23,10 +27,44 @@ web/
 ## Data
 
 - Neighbourhood shapes, population and low-income share (LIM-AT) come from the City of Toronto, 158 neighbourhoods, 2021 census, under the [Open Government Licence – Toronto](https://www.toronto.ca/city-government/data-research-maps/open-data/open-data-licence/). Low-income rates use 2020 incomes, when pandemic benefits pushed the [national rate](https://www150.statcan.gc.ca/n1/daily-quotidien/220713/dq220713d-eng.htm) down to 11.1% from 14.4% in 2015. They likely understate need today. `scripts/build-data` downloads, simplifies and records the source, licence, date and row used.
-- 24 delivery sites are **fictional** and placed inside real neighbourhoods. Their requests are simulated from population and census low-income share. The map carries a "Simulated sites" note. Never name a real organization.
+- The demo's 24 delivery sites are **fictional** and placed inside real neighbourhoods. Their requests are simulated from population and census low-income share. The map carries a "Simulated sites" note. Never name a real organization.
 - Travel time is straight-line distance times a detour factor and a speed. It is an assumption, shown as one.
 
+## A food bank's own day
+
+`/setup` holds a form of 1 to 40 sites, 1 to 8 vans and up to 12 batches of food. `ownWorld` turns a finished form into the same `World` the simulator uses, with one extra field, `own`. Everything that differs from the demo depends on that field, so the simulated days and the recorded experiment stay exactly as they were.
+
+| | Demo day | Own day |
+| --- | --- | --- |
+| Hours | 8:00 to 14:00 | First van out to last van back |
+| Low-income requests | Census rate times 1.65 | The share typed for each site. It starts at the census rate, without the 1.65. |
+| Spending limit after a setback | A low demo limit | None until a person sets one |
+| Next day | New simulated requests | The same sites, vans and food, plus open requests and the rule last used. It starts a new saved session, so the app opens as fast after a month as on day one. |
+| Time at each site, average speed | 4 minutes, 26 km/h | Typed under Vans. They start at 10 minutes, our guess, and 26 km/h. Loading stays at 5 minutes. |
+| Route search limit | 950 evaluations | 950, or sites squared times vans when that is more. Tidying gets four times as many. |
+| Tidying routes | None | After Central or Swarm builds routes, stops move between vans until no single change delivers more meals, or as many for less. The better of the plans before and after is kept. |
+| Second trips | The rule shares the remaining food again | A second trip brings only what the first still owes. Unless it finishes a site's share, a stop gets at least 10 meals and leaves at least 10 for later. |
+| Sites no van can reach | The rule sets food aside for them | Their share goes to the other sites on the second trip |
+
+The last four rows came from trying real-looking lists. Building routes one stop at a time could send the first van through seven sites across the city and leave one for the second. With short food, every site got a second visit for two or three meals. In a one-off check of 1,104 plans on random lists of 7 to 40 sites, the estimated cost fell by 22% in total. One plan delivered 4 fewer meals. All others delivered as many or more. The recorded experiment keeps the older routing, so its results include none of this.
+
+`findStops` lists what must be filled in or fixed before planning. `findWarnings` names what will leave people waiting: a site no van can reach while it is open, food that expires on the way, or too little food or space.
+
+Site lists come in as comma, semicolon or tab separated text with English or Chinese column names. A row with a problem is left out and explained by row and column. The other rows go in. A name that already exists updates that site. An unknown neighbourhood gets up to three close names to pick from. Cells are only ever shown as text, and an exported cell that starts like a formula gets a leading apostrophe.
+
+| Key in local storage | Holds |
+| --- | --- |
+| `foodequity-session-v1` | The demo day |
+| `foodequity-own-session-v1` | The own day in progress |
+| `foodequity-own-setup-v1` | The form, saved on every change |
+| `foodequity-day` | Which of the two days is open |
+| `foodequity-own-reader` | Whether OpenAI may read reports on an own day |
+
+The two days never write to each other's keys. Other tabs follow through storage events. A saved own day that cannot be read opens the demo with a message and leaves the form alone.
+
 ## Assumptions against real food banks
+
+These describe the demo day.
 
 | Assumption | What we checked |
 | --- | --- |
@@ -46,7 +84,8 @@ web/
 | `/` | SVG Toronto map, forecast plates, disruption reports, and equivalent site and van lists |
 | `/compare` | Three reviewed forecasts for the same day and routing method, without a spending limit. The three sites that differ most are lettered on every map and list. |
 | `/review` | Four illustrated stations that report their own figures, a moving plan document, draft maps, and two equal choices with their consequences |
-| `/drive/:van` | Next approved stop, single-van route, and a full or partial meal receipt that fills its plate |
+| `/drive/:van` | Next approved stop, single-van route, and a full or partial meal receipt that fills its plate. The approved route can be copied as a message or printed, one sheet per van. Nothing is sent. |
+| `/setup` | A map to tap, a search box and lists for sites, vans and food, a picture of need against supply, and import and export |
 | `/results` | One benchmark question at a time, with a chart and data table |
 
 The UI worker computes the forecast before a setback, the same plan carried on unchanged, and the replanned forecast. **Replan delivery** issues the same `plan` command Review uses, so Review continues with the plan already on Today. Animation shows those forecasts and replays recorded handoffs. The review UI uses the in-memory snapshots of drafts produced by the coordinator. Session replay rebuilds that evidence from the same commands. Forecast playback fills plates and counts down the headline at scheduled arrival without advancing the engine clock. The site list follows the same clock, so its rows always add up to the headline. When motion is reduced, playback ends at once on the finished numbers. Receipt confirmation advances the simulation to the actual scheduled arrival when needed. The browser stores a replayable session and language preference locally. Changing language does not dispatch or reset any commands.
@@ -141,10 +180,10 @@ The in-app board uses five of the [Hermes Agent](https://github.com/NousResearch
 
 ## Optional language model
 
-`GET /api/intake` reports whether the server has enabled the optional OpenAI reader. `POST` sends the coordinator’s message and the permitted van and site context to the Responses API. The server validates the strict schema, then checks the proposed change with the same reader the built-in rules use. A van, site or number that the message does not state, or a doubt the model skipped, rejects the reply. Otherwise it returns a proposed change or a question in the report’s language. The interface labels the reader, supports cancellation and always requires explicit confirmation. Built-in rules take over if the service is disabled or fails.
+`GET /api/intake` reports whether the server has enabled the optional OpenAI reader. `POST` sends the coordinator’s message and the permitted van and site context to the Responses API. The server validates the strict schema, then checks the proposed change with the same reader the built-in rules use. A van, site or number that the message does not state, or a doubt the model skipped, rejects the reply. Otherwise it returns a proposed change or a question in the report’s language. The interface labels the reader, supports cancellation and always requires explicit confirmation. Built-in rules take over if the service is disabled or fails. On a food bank's own day the built-in rules are the default, and a person must tick a box before a message and the site names go to OpenAI.
 
 The default model is `gpt-6-luna` with low reasoning effort. The 12-second call uses `store: false`. See [deployment](deployment.md) for privacy, spending controls and the live model check.
 
 ## Limits
 
-Requests and costs are simulated. The rules express choices a food bank must own. They are not a measure of real need.
+On the demo day, requests and costs are simulated. On an own day, drive times and costs are still estimates: there are no road distances or live traffic. The rules express choices a food bank must own. They are not a measure of real need.

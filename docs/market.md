@@ -1,6 +1,6 @@
 # Why this matters
 
-Checked on 24 December 2026. Our app runs on simulated sites, vans and requests. It does not model any organization named here.
+Checked on 24 December 2026. The demo and every result here run on simulated sites, vans and requests. A food bank can enter its own, but none has yet. The app does not model any organization named here.
 
 ## When the trucks stop
 
@@ -42,7 +42,7 @@ Checked on 24 December 2026. Our app runs on simulated sites, vans and requests.
 | --- | --- |
 | First user | The dispatcher at a food bank with a small fleet. [Regina Food Bank](https://www.routific.com/blog/regina-food-bank-delivery-operations) runs seven vehicles and about 130 deliveries a day. One [US job description](https://feedoc.org/wp-content/uploads/2026/05/Routing-Dispatch-Coordinator-2026.pdf) lists "redistributing stops among available drivers" as a duty. |
 | Who decides | We expect the head of transport or operations. We have not interviewed one. |
-| What they must supply | Sites, opening hours, van sizes and daily requests. We have no import from other systems yet. |
+| What they must supply | Sites, opening hours, van sizes and daily requests. They can tap them in on a map or paste them from a spreadsheet. There is no live link to other systems yet. |
 | Route software for 24 stops, 22 days a month | 528 orders. [Routific](https://www.routific.com/pricing) lists $150 a month for up to 1,000. [Onfleet](https://onfleet.com/pricing) starts at $619. Neither page states the currency. |
 
 ## What counts against us
