@@ -1,0 +1,44 @@
+# Project overview
+
+**FoodEquity Swarm helps a food bank decide who gets meals first when a delivery goes wrong, and shows who would still be waiting.**
+
+## Problem
+
+A van runs late. A coordinator must find out which sites still need food, who can carry it and whether it arrives before it has to be thrown away. Every quick fix also decides who goes without, and nobody sees that choice. [market.md](market.md) has the numbers and sources.
+
+## People
+
+| Who | What they need |
+| --- | --- |
+| Food bank coordinator | One plan they can trust in minutes, and a clear view of who misses out |
+| Driver | The next stop and what changed, on a phone |
+| Site host | Say how many people came, see when food arrives |
+
+People who receive food are never recorded. Agents work only with totals per site.
+
+## What the product does
+
+1. **See the day.** A map of Toronto with vans, sites and meals.
+2. **Something goes wrong.** Pick a disruption, or type a message such as "Van 2 broke down, 40 minutes".
+3. **Compare who waits.** The same meals under three rules: equal shares, low-income households first, welfare weights. Three small maps show the unmet requests of each.
+4. **Approve.** The coordinator chooses the rule and approves the dispatch. Agents never dispatch by themselves.
+5. **Deliver.** Drivers confirm drops on a phone view. Unmet requests stay open for the next run and count in its priorities.
+
+## The idea that sets it apart
+
+Route tools hide the ethical choice inside one "best" route. FoodEquity Swarm puts that choice in front of the person responsible, using the same meals, vans and day, and says what each extra on-time meal costs.
+
+## Scope
+
+| Must work for the submission | Only if time remains | Out of scope |
+| --- | --- | --- |
+| Live map, five disruptions, three rules, three routing methods, review loop, approval, driver view, carried-over requests, experiment with backup van question, English and Traditional Chinese | Language model reading of messages, Hermes board sync, road distances from OpenStreetMap | Real dispatch, personal data, accounts, food safety certification |
+
+## Acceptance
+
+- A first-time visitor breaks a van and sees who would still be waiting within 60 seconds, without reading a paragraph.
+- Changing the rule, the disruption or a site's request changes the plan by calculation. No scripted results.
+- No plan shown as reviewed breaks a hard limit: meals, van capacity, use-by time, driver hours, site opening hours. Property tests check this.
+- Meals are conserved. Delivered, late, discarded and undelivered add up to stock.
+- The app passes axe with no violations at 390, 768 and 1440 px, in both languages, and works by keyboard. The map has a list equivalent.
+- `lint`, `typecheck`, `test` and `build` pass. Playwright covers the main flow.
