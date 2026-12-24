@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+z.config({ jitless: true })
+
 export const count = z.int().min(0).max(100_000_000)
 const inputMeals = count.max(100_000)
 export const minute = z.int().min(0).max(1440)
@@ -131,15 +133,4 @@ export type Snapshot = {
 }
 
 export const zero = (): Demand => ({ lowIncome: 0, other: 0 })
-export const total = (demand: Demand) => demand.lowIncome + demand.other
-export function outstanding(site: Site, receipts: Receipt[]): Demand {
-  const remaining = {
-    lowIncome: site.requests.lowIncome + site.carriedOver.lowIncome,
-    other: site.requests.other + site.carriedOver.other,
-  }
-  for (const receipt of receipts) {
-    if (receipt.siteId !== site.id) continue
-    for (const portion of receipt.portions) remaining[portion.group] -= portion.meals
-  }
-  return remaining
-}
+export { outstanding, total } from './demand.ts'

@@ -193,19 +193,22 @@ function accruedTripCost(state: DayState) {
   }, 0)
 }
 
+function extendCargoHolds(state: DayState, effects: Effect[]) {
+  const { world } = state.snapshot
+  return state.snapshot.holds.filter(hold => hold.until > world.now).map(hold => {
+    const van = world.vans.find(van => van.id === hold.vanId)!
+    const point = state.snapshot.anchors[hold.vanId]?.point ?? world.depot.point
+    const current = availableAt(van, state.snapshot.effects, world.now)
+    const revised = availableAt(van, effects, world.now)
+    const until = revised > current ? Math.max(hold.until, revised + travelTime(distance(point, world.depot.point))) : hold.until
+    return { ...hold, until }
+  })
+}
+
 function snapshotAtCurrentPositions(state: DayState, effects: Effect[] = state.snapshot.effects, extraReceipt?: Receipt): Snapshot {
   const { world } = state.snapshot
-  if (!state.approved) {
-    const holds = state.snapshot.holds.filter(hold => hold.until > world.now).map(hold => {
-      const van = world.vans.find(van => van.id === hold.vanId)!
-      const point = state.snapshot.anchors[hold.vanId]?.point ?? world.depot.point
-      const current = availableAt(van, state.snapshot.effects, world.now)
-      const revised = availableAt(van, effects, world.now)
-      const until = revised > current ? Math.max(hold.until, revised + travelTime(distance(point, world.depot.point))) : hold.until
-      return { ...hold, until }
-    })
-    return { ...state.snapshot, holds }
-  }
+  const holds = extendCargoHolds(state, effects)
+  if (!state.approved) return { ...state.snapshot, holds }
   const receipts = extraReceipt ? [...state.snapshot.receipts, extraReceipt] : state.snapshot.receipts
   const anchors = Object.fromEntries(vanPositions(state).map(({ vanId, point }) => {
     const last = receipts.findLast(receipt => receipt.vanId === vanId)
@@ -213,7 +216,6 @@ function snapshotAtCurrentPositions(state: DayState, effects: Effect[] = state.s
   }))
   const baseline = Object.fromEntries(state.approved.plan.trips.flatMap(trip =>
     trip.stops.map((stop, order) => [stop.siteId, { vanId: trip.vanId, order }])))
-  const holds = state.snapshot.holds.filter(hold => hold.until > world.now)
   for (const trip of state.approved.plan.trips) {
     const effectiveClock = Math.min(world.now, nextStop(state, trip.vanId)?.arrive ?? world.now)
     if (trip.depart > effectiveClock || trip.returnAt <= effectiveClock) continue

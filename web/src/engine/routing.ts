@@ -28,6 +28,8 @@ function inventory({ world, receipts, holds }: Snapshot): Lot[] {
 
 export function planRoutes(snapshot: Snapshot, options: Options, ceiling = Infinity, economy = false): Plan {
   const stock = inventory(snapshot)
+  // Explain both waves using the same starting supply used to set the first targets.
+  const availableMeals = stock.reduce((sum, lot) => sum + lot.meals, 0)
   const first = planWave(snapshot, options, stock, 1, ceiling, economy)
   const { world } = snapshot
   const vans = world.vans.filter(van => (van.tripLimit ?? 2) > 1)
@@ -52,7 +54,7 @@ export function planRoutes(snapshot: Snapshot, options: Options, ceiling = Infin
     }
     const reasons = unmet.map(entry => ({
       ...entry, details: { ...entry.details, planned: served.get(entry.siteId) ?? 0,
-        target: total(first.targets[entry.siteId]), requested: (served.get(entry.siteId) ?? 0) + total(entry) },
+        target: total(first.targets[entry.siteId]), availableMeals, requested: (served.get(entry.siteId) ?? 0) + total(entry) },
     }))
     return {
       options, trips, unmet: reasons, targets: first.targets, metrics: measure(snapshot, trips, p.end),

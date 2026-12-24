@@ -1,6 +1,7 @@
-import { groups, planSchema, total, zero } from './model'
+import { groups, outstanding, planSchema, total, zero } from './model'
 import type { Demand, Leg, Plan, Point, Snapshot } from './model'
 import { parameters } from './parameters'
+import { allocate } from './policy'
 
 export type ReviewIssue = { code: string; message: string; vanId?: string; siteId?: string; overBy?: number }
 export type Review = { ok: boolean; issues: ReviewIssue[]; onTime: number; cost: number; stock: number }
@@ -40,6 +41,8 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
   const batches = new Map(world.stock.map(batch => [batch.id, batch]))
   const used = new Map<string, number>()
   const served = new Map<string, Demand>()
+  const punctual = new Map<string, number>()
+  const stopOrder = new Map<string, { vanId: string; order: number }>()
   const previousTrips = new Map<string, { returnAt: number; count: number }>()
   const stopIds = new Set<string>()
   const loads: { batchId: string; meals: number; time: number; vanId: string }[] = []
@@ -69,6 +72,7 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
       if (at > stock.useBy || (site && at > site.open[1])) late += meals
       else {
         onTime += meals
+        punctual.set(siteId, (punctual.get(siteId) ?? 0) + meals)
         if (group === 'lowIncome') lowIncomeOnTime += meals
       }
       delivered[group] += meals
@@ -78,6 +82,14 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
 
   for (const receipt of receipts) processPortions(receipt.portions, receipt.at, receipt.siteId, receipt.vanId)
   const alreadyDelivered = new Map(used)
+  const available = world.stock.reduce((sum, batch) => {
+    if (batch.useBy < world.now) return sum
+    const stranded = snapshot.holds.reduce((count, hold) =>
+      count + (hold.batchId === batch.id && hold.until > batch.useBy ? hold.meals : 0), 0)
+    return sum + Math.max(0, batch.meals - (alreadyDelivered.get(batch.id) ?? 0) - stranded)
+  }, 0)
+  const needs = Object.fromEntries(world.sites.map(site => [site.id, outstanding(site, receipts)]))
+  const targets = allocate(world.sites, needs, available, plan.options)
   for (const trip of plan.trips) {
     const vanId = trip.vanId
     const van = world.vans.find(candidate => candidate.id === vanId)
@@ -109,7 +121,7 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
     let point = depot
     let clock = Math.max(trip.depart, atDepot + parameters.loading)
     let loaded = 0
-    for (const stop of trip.stops) {
+    for (const [order, stop] of trip.stops.entries()) {
       const site = world.sites.find(candidate => candidate.id === stop.siteId)
       if (!site || stopsSeen.has(stop.siteId) || stopIds.has(stop.id)) {
         fail('site', `Unknown or duplicate stop ${stop.siteId}.`, vanId, stop.siteId)
@@ -117,6 +129,7 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
       }
       stopsSeen.add(site.id)
       stopIds.add(stop.id)
+      stopOrder.set(site.id, { vanId, order })
       let extra = 0
       for (const { change, at } of effects) {
         if (change.type !== 'closure' || change.siteId !== site.id) continue
@@ -176,11 +189,32 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
   let requestedLow = 0
   let discarded = 0
   let undelivered = 0
+  const communities = new Map<number, { demand: number; served: number }>()
   for (const site of world.sites) {
     const counts = served.get(site.id) ?? zero()
-    const missing = unmet.get(site.id) ?? zero()
+    const entry = unmet.get(site.id)
+    const missing = entry ?? zero()
     requested += total(site.carriedOver) + total(site.requests)
     requestedLow += site.carriedOver.lowIncome + site.requests.lowIncome
+    const demand = total(outstanding(site, []))
+    const community = communities.get(site.neighbourhoodId) ?? { demand: 0, served: 0 }
+    community.demand += demand
+    community.served += punctual.get(site.id) ?? 0
+    communities.set(site.neighbourhoodId, community)
+    const candidate = plan.targets[site.id]
+    const target = targets[site.id]
+    if (!candidate || groups.some(group => candidate[group] !== target[group])) {
+      fail('targets', 'The proposed share differs from the selected allocation rule.', undefined, site.id)
+    }
+    if (entry) {
+      const { details } = entry
+      const need = total(needs[site.id])
+      if (!total(missing) || details.requested !== need || details.planned !== need - total(missing) ||
+        details.target !== total(target) || details.availableMeals !== available || details.opensAt !== site.open[0] ||
+        details.closesAt !== site.open[1] || details.dailyBudget !== plan.options.dailyBudget) {
+        fail('unmet-details', 'The explanation does not match the counted demand, allocation, supply or limits.', undefined, site.id)
+      }
+    }
     for (const group of groups) {
       const expected = site.requests[group] + site.carriedOver[group]
       if (counts[group] > expected) fail('demand', `Dispatched more than ${site.id} requested.`, undefined, site.id)
@@ -194,10 +228,24 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
     if (batch.useBy < parameters.end) discarded += unused
     else undelivered += unused
   }
+  if (Object.keys(plan.targets).length !== world.sites.length) fail('targets', 'The allocation has extra or missing sites.')
+  const lowest = [...communities.values()].map(({ demand, served }) => demand ? served / demand : 1)
+    .sort((a, b) => a - b).slice(0, 10)
+  const lowestCoverage = lowest.reduce((sum, ratio) => sum + ratio, 0) / (lowest.length || 1)
+  const received = new Set(receipts.map(receipt => receipt.siteId))
+  const stopsChanged = [...new Set([...Object.keys(snapshot.baseline), ...stopOrder.keys()])].filter(siteId => {
+    if (received.has(siteId)) return false
+    const original = snapshot.baseline[siteId]
+    const scheduled = stopOrder.get(siteId)
+    return original?.vanId !== scheduled?.vanId || original?.order !== scheduled?.order
+  }).length
   const metrics = plan.metrics
   if (stockTotal !== metrics.stock || metrics.onTime !== onTime || metrics.lowIncomeOnTime !== lowIncomeOnTime ||
     metrics.requested !== requested || metrics.late !== late || metrics.discarded !== discarded ||
     metrics.undelivered !== undelivered || Math.abs(metrics.cost - cost) > 1e-7 ||
+    metrics.stopsChanged !== stopsChanged || Math.abs(metrics.lowestTenCoverage - lowestCoverage) > 1e-9 ||
+    (onTime ? metrics.costPerOnTimeMeal === null || Math.abs(metrics.costPerOnTimeMeal - cost / onTime) > 1e-9
+      : metrics.costPerOnTimeMeal !== null) ||
     Math.abs(metrics.coverage - (requested ? onTime / requested : 1)) > 1e-9 ||
     Math.abs(metrics.lowIncomeCoverage - (requestedLow ? lowIncomeOnTime / requestedLow : 1)) > 1e-9) {
     fail('summary', 'Published totals do not match the independent count.')

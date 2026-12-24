@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+z.config({ jitless: true })
+
 const band = z.object({
   mean: z.number().nullable(),
   ci95: z.tuple([z.number(), z.number()]).nullable(),

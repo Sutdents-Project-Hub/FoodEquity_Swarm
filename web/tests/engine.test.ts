@@ -293,3 +293,80 @@ function checkHardLimits(plan: Plan, snapshot: ReturnType<typeof initialSnapshot
   expect([...assigned.values()].reduce((sum, value) => sum + value, 0)).toBe(onTime)
   for (const [batch, quantity] of assigned) expect(quantity).toBeLessThanOrEqual(world.stock.find(item => item.id === batch)!.meals)
 }
+
+describe('replanning after multiple disruptions', () => {
+  const settings: Options = { policy: 'welfare', routing: 'swarm', welfareWeight: 2.4 }
+
+  function approve(day: ReturnType<typeof createDay>) {
+    const draft = dispatch(day, { type: 'plan', options: settings })
+    expect(draft.proposal).toBeDefined()
+    return dispatch(draft, { type: 'approve', taskId: draft.proposal!.taskId })
+  }
+
+  function strand(seed: number) {
+    const day = approve(createDay(seed))
+    const route = day.approved!.plan.trips.find(trip => trip.vanId === 'van-2')!
+    const onRoad = dispatch(day, { type: 'advance', minutes: route.depart + 5 - day.snapshot.world.now })
+    return dispatch(onRoad, { type: 'disrupt', change: { type: 'delay', vanId: 'van-2', minutes: 30 } })
+  }
+
+  it('keeps all 360 meals aboard across approval and a second, all-day failure', () => {
+    const delayed = strand(1)
+    const initial = delayed.snapshot.holds.filter(hold => hold.vanId === 'van-2')
+    expect(initial.reduce((sum, hold) => sum + hold.meals, 0)).toBe(360)
+    expect(initial.every(hold => hold.until === 545)).toBe(true)
+    const resumed = dispatch(approve(delayed), { type: 'advance', minutes: 5 })
+    const stopped = dispatch(resumed, { type: 'disrupt', change: { type: 'breakdown', vanId: 'van-2' } })
+    const kept = stopped.snapshot.holds.filter(hold => hold.vanId === 'van-2')
+    expect(kept.reduce((sum, hold) => sum + hold.meals, 0)).toBe(360)
+    expect(kept.every(hold => hold.until >= parameters.end)).toBe(true)
+  })
+
+  it('conserves meals and respects physical return time across shuffled outages and approvals', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const rng = random(seed)
+      let day = strand(seed)
+      const original = day.snapshot.holds.filter(hold => hold.vanId === 'van-2')
+      expect(original.length).toBeGreaterThan(0)
+      const firstRelease = Math.min(...original.map(hold => hold.until))
+      const events: Disruption[] = [
+        { type: 'breakdown', vanId: 'van-2', minutes: 25 },
+        { type: 'delay', vanId: 'van-2', minutes: 12 },
+        { type: 'breakdown', vanId: 'van-2' },
+      ]
+      let release = firstRelease
+      for (const { change } of events.map(change => ({ change, key: rng() })).sort((a, b) => a.key - b.key)) {
+        if (rng() < .75) day = approve(day)
+        day = dispatch(day, { type: 'advance', minutes: 1 + Math.floor(rng() * 3) })
+        day = dispatch(day, { type: 'disrupt', change })
+        // The seeded transitions all occur while the original truck is still away and unavailable.
+        release = change.type === 'breakdown' && change.minutes === undefined ? Math.max(release, parameters.end)
+          : release < parameters.end && 'minutes' in change ? release + (change.minutes ?? 0) : release
+        const projected = dispatch(day, { type: 'plan', options: settings }).proposal!.plan
+        const m = projected.metrics
+        expect(m.onTime + m.late + m.discarded + m.undelivered).toBe(m.stock)
+        for (const batch of day.snapshot.world.stock) {
+          const mealsStillAboard = original.filter(hold => hold.batchId === batch.id).reduce((sum, hold) => sum + hold.meals, 0)
+          const reroutedEarly = projected.trips.filter(trip => trip.loadAt < release).flatMap(trip => trip.stops)
+            .flatMap(stop => stop.portions).filter(portion => portion.batchId === batch.id).reduce((sum, portion) => sum + portion.meals, 0)
+          expect(reroutedEarly + mealsStillAboard).toBeLessThanOrEqual(batch.meals)
+        }
+      }
+    }
+  }, 45_000)
+})
+
+it('independently rejects altered public review metrics and explanation details', () => {
+  const day = setupPlan()
+  const plan = day.proposal!.plan
+  for (const key of ['lowestTenCoverage', 'costPerOnTimeMeal', 'stopsChanged'] as const) {
+    const altered = structuredClone(plan)
+    altered.metrics[key] = 999
+    expect(reviewPlan(day.snapshot, altered).issues.map(issue => issue.code)).toContain('summary')
+  }
+  for (const key of Object.keys(plan.unmet[0].details) as (keyof typeof plan.unmet[0]['details'])[]) {
+    const altered = structuredClone(plan)
+    altered.unmet[0].details[key] = (plan.unmet[0].details[key] ?? 0) + 1
+    expect(reviewPlan(day.snapshot, altered).issues.map(issue => issue.code)).toContain('unmet-details')
+  }
+})
