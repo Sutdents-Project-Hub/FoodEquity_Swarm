@@ -17,6 +17,8 @@ The paired comparison runs 200 distinct seeds and nine routing-policy combinatio
 
 `node --import tsx scripts/own-day-check.ts` compares the routes of an own day with the basic routes above, on made-up lists of sites. It writes `results/own-day-check.json`. It is separate from the recorded experiment and has no part in its results. [What it shows](../../docs/architecture.md#a-food-banks-own-day)
 
+`node --import tsx scripts/own-day-best.ts` compares the routes of 600 small own days with every route there is and writes `results/own-day-best.json`. [What it shows](../../docs/evaluation.md#routes-for-a-food-banks-own-day)
+
 ## Report reading
 
 `intake/tuned.json` holds the sentences the reading rules were written with, and `intake/held-out.json` holds sentences written after the rules were frozen. `pnpm intake:check` writes `results/intake-reading.json`. Its `heldOut.firstRun` is stored once and never replaced. `heldOut.current` appears when the rules have changed since then, and is no longer independent. The script stops if the held-out sentences are edited. To test new rules fairly, write a new set.

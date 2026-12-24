@@ -1,0 +1,20 @@
+{
+  "days": 600,
+  "plans": 3600,
+  "brokenRules": 0,
+  "atTheLimit": 3600,
+  "belowTheLimit": [],
+  "meals": 158898,
+  "daysShortOfSomething": 588,
+  "basicRoutesAtTheLimit": 2951,
+  "firstDays": {
+    "days": 20,
+    "plans": 120,
+    "brokenRules": 0,
+    "atTheLimit": 120,
+    "belowTheLimit": [],
+    "meals": 5046,
+    "daysShortOfSomething": 20,
+    "basicRoutesAtTheLimit": 90
+  }
+}

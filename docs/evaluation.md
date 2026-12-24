@@ -52,6 +52,17 @@ Four vans, 200 days, differences in on-time meals per day with 95% intervals. A 
 
 The extra van also costs $42 to keep ready on every one of these days, whatever the meals. Costs cover vehicle and driver time only. Food, warehouse and staff costs are not included.
 
+## Routes for a food bank's own day
+
+A day somebody enters has its own route planner, so the results above say nothing about it. [`scripts/own-day-best.ts`](../web/scripts/own-day-best.ts) checks it on 600 made-up small days: one van, one to four sites, up to three batches of food, with hours, food or room too tight to serve everyone on nearly all of them. For each day it tries every order of stops, every pair of trips and every useful waiting time, and works out the most meals any route could bring. It uses none of the planner's code.
+
+| 3,600 plans, three rules, van teamwork and central planning | Bring as many meals as any route could |
+| --- | --- |
+| Routes of an own day | 3,600 |
+| Basic routes of the simulated days, on the same lists | 2,951 |
+
+No plan broke a limit on opening hours, fresh food, stock, room on board, working hours or meals asked for. This proves the number of meals on small days only. It does not cover cost, the sharing rule, or days with more sites and vans, where trying every route is out of reach. Larger lists are compared with the basic routes in [architecture](architecture.md#a-food-banks-own-day).
+
 ## Reading a one-sentence report
 
 `pnpm intake:check` compares the built-in rules with answers written in advance: either one change, or "ask" when a careful person would check first. [The result](../web/bench/results/intake-reading.json) counts correct readings, questions that were not needed, and wrong changes offered as ready to apply. The last one matters most, and a test keeps it at zero for the sentences the rules were written with.

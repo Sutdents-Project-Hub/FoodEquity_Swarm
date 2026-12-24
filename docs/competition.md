@@ -11,7 +11,7 @@ Each criterion counts for 25%. Technical Execution also asks how much the team b
 | Criterion | What we offer | Proof a judge can see |
 | --- | --- | --- |
 | Impact (25%) | Coordinators see who misses out before they approve a plan. In 200 simulated days, replanning cut thrown-away meals from about 136 to 70 a day under equal shares. | Results shows people waiting, meals thrown away and low-income need met, by rule, over 200 simulated days. |
-| Technical Execution (25%) | Live replanning in the browser with a separate reviewer, on real Toronto neighbourhood data. | Break any van and the plan is recalculated. Property tests, and a check against every possible plan on three small cases. |
+| Technical Execution (25%) | Live replanning in the browser with a separate reviewer, on real Toronto neighbourhood data. | Break any van and the plan is recalculated. Property tests, and checks against every possible route. On 600 small days somebody could enter, all 3,600 plans brought as many meals as any route could. |
 | Creativity (25%) | Many route tools let you set priorities, but the choice sits in the settings. Here each choice is shown side by side before anyone approves. | Three maps, same meals, different people waiting. |
 | Presentation (25%) | One picture explains it: plates on a map that fill or stay empty. | The headline counts down from everyone waiting to those left out as the vans arrive. Video under three minutes. |
 
