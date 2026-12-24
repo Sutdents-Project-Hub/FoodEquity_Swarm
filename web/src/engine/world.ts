@@ -1,0 +1,96 @@
+import { z } from 'zod'
+import neighbourhoodData from '../data/neighbourhoods.json'
+import { neighbourhoodSchema, worldSchema, zero } from './model'
+import type { Demand, Effect, Point, Snapshot, Van, World } from './model'
+import { parameters as p } from './parameters'
+
+export const neighbourhoods = z.array(neighbourhoodSchema).length(158).parse(neighbourhoodData)
+
+export function random(seed: number) {
+  let value = seed >>> 0
+  return () => {
+    value = (value + 0x6d2b79f5) >>> 0
+    let mixed = Math.imul(value ^ (value >>> 15), value | 1)
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61)
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+export function distance(a: Point, b: Point): number {
+  const radians = Math.PI / 180
+  const dx = (a[0] - b[0]) * radians * Math.cos((a[1] + b[1]) * radians / 2)
+  const dy = (a[1] - b[1]) * radians
+  return Math.hypot(dx, dy) * 6371 * p.detour
+}
+
+export const travelTime = (km: number) => Math.ceil(km / p.speedKph * 60)
+
+export function createWorld(seed: number = p.defaultSeed, backup = false, day = 1,
+  carry: Record<string, Demand> = {}): World {
+  z.int().min(0).max(0xffff_ffff).parse(seed)
+  const rnd = random((seed + (day - 1) * 17389) >>> 0)
+  const depot = { id: 'depot', name: 'Fictional Toronto meal depot', point: [...p.depot] as Point }
+  const sorted = [...neighbourhoods].sort((a, b) => {
+    const angle = (point: Point) => Math.atan2(point[1] - depot.point[1], (point[0] - depot.point[0]) * 0.72)
+    return angle(a.point) - angle(b.point) || a.id - b.id
+  })
+  const sites = Array.from({ length: p.siteCount }, (_, index) => {
+    const area = sorted[Math.floor((index + 0.5) * sorted.length / p.siteCount)]
+    const id = `site-${index + 1}`
+    const full = Math.max(22, Math.round(area.population * p.demandPerPopulation * (0.8 + rnd() * 0.4)))
+    const lowIncome = Math.min(full, Math.round(full * area.lowIncomeShare * 1.65))
+    const openAt = p.siteOpening + Math.floor(rnd() * p.siteOpeningSpread)
+    return {
+      id, name: `Fictional site · ${area.name}`, neighbourhoodId: area.id, point: area.point,
+      open: [openAt, Math.min(p.end, openAt + p.siteWindowMinimum + Math.floor(rnd() * p.siteWindowSpread))],
+      requests: { lowIncome, other: full - lowIncome }, carriedOver: carry[id] ?? zero(),
+      morningVan: `van-${Math.floor(index / 6) + 1}`, morningOrder: 0,
+    }
+  })
+  for (let van = 1; van <= 4; van++) {
+    const rest = sites.filter(site => site.morningVan === `van-${van}`)
+    let last = depot.point
+    for (let index = 0; rest.length; index++) {
+      rest.sort((a, b) => distance(last, a.point) - distance(last, b.point))
+      const site = rest.shift()!
+      site.morningOrder = index
+      last = site.point
+    }
+  }
+  const vans = [...p.vans, ...(backup ? [p.backupCapacity] : [])].map((capacity, index) => ({
+    id: `van-${index + 1}`, capacity, shift: [p.start, p.end - index * 8],
+    costPerKm: 0.64 + index * 0.03, costPerHour: 28 + index,
+  }))
+  const stock = p.batches.map((batch, index) => ({
+    ...batch, id: `batch-${index + 1}`, meals: Math.round(batch.meals * (0.89 + rnd() * 0.22)),
+  }))
+  return worldSchema.parse({ seed, day, now: p.start, depot, sites, vans, stock, backup })
+}
+
+export function initialSnapshot(world: World): Snapshot {
+  const validated = worldSchema.parse(world)
+  const baseline = Object.fromEntries(validated.sites.map(site => [
+    site.id, { vanId: site.morningVan, order: site.morningOrder },
+  ]))
+  return { world: validated, effects: [], anchors: {}, receipts: [], holds: [], accruedCost: 0, baseline }
+}
+
+export function availableAt(van: Van, effects: Effect[], from: number) {
+  let available = van.shift[0]
+  for (const { at, change } of effects) {
+    if ((change.type === 'delay' || change.type === 'breakdown') && change.vanId === van.id) {
+      available = change.minutes === undefined ? 1440 : Math.max(available, at) + change.minutes
+    }
+  }
+  return Math.max(from, available)
+}
+
+export function closureDelay(effects: Effect[], siteId: string, depart: number) {
+  let arrival = depart
+  for (const { at, change } of effects) {
+    if (change.type === 'closure' && change.siteId === siteId && at <= depart && depart < at + change.minutes) {
+      arrival += Math.min(25, Math.ceil((at + change.minutes - depart) / 2))
+    }
+  }
+  return arrival - depart
+}
