@@ -266,6 +266,27 @@ describe('a spending limit', () => {
   }, 30_000)
 })
 
+describe('what the vans traded', () => {
+  const options: Options = { policy: 'equal', routing: 'swarm', welfareWeight: 2.4 }
+
+  it('counts only sites that ended up on another van', () => {
+    const alone = open([long, 'A,Annex,100,08:00,14:00,0', 'B,Annex,100,08:00,14:00,100', 'C,Annex,0,08:00,14:00,0'],
+      [{ meals: 100, readyAt: 480, useBy: 510 }, { meals: 100, readyAt: 600, useBy: 780 }], [100])
+    const plan = planRoutes(alone.snapshot, options)
+    expect([plan.bids > 0, plan.trades]).toEqual([true, 0])
+    const next = random(9)
+    let traded = 0
+    for (let round = 0; round < 8; round++) {
+      const rows = Array.from({ length: 9 }, (_, index) => `Site ${index},${neighbourhoods[Math.floor(next() * neighbourhoods.length)].name},${20 + Math.floor(next() * 80)}`)
+      const plan = planRoutes(open([short, ...rows], 500, [120, 120, 200]).snapshot, options)
+      expect(plan.trades).toBeLessThanOrEqual(new Set(plan.trips.flatMap(trip => trip.stops.map(stop => stop.siteId))).size)
+      if (plan.trades) traded++
+      expect(planRoutes(open([short, ...rows], 500, [120]).snapshot, options).trades).toBe(0)
+    }
+    expect(traded).toBeGreaterThan(0)
+  })
+})
+
 describe('low-income requests on an own day', () => {
   const percent = 'name,neighbourhood,meals,low_income_percent'
 

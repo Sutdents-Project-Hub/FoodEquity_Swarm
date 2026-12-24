@@ -66,7 +66,6 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
   const room = loadVan.map(van => fleet[van].capacity)
   let operations = 0
   let bids = 0
-  let trades = 0
 
   /** Drives a van's loads one after the other. Nothing comes back when a site has closed or the shift runs over. */
   function drive(index: number, stops: number[][], waits: number[]): Run | undefined {
@@ -212,7 +211,7 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
   }
   const attempt = (...changes: Change[]) => {
     const draft = change(...changes)
-    if (draft) { current = draft; trades++ }
+    if (draft) current = draft
     return !!draft
   }
 
@@ -300,7 +299,7 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
         if (draft && (!best || better(draft, best))) best = draft
       }
     }
-    if (best) { current = best; trades++ }
+    if (best) current = best
     return !!best
   }
 
@@ -451,20 +450,26 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
     }
   }
 
+  /** Which vans each site had in the draft that the plan grew from. */
+  let drafted: Set<number>[] = []
+  const vansAt = (stops: number[][]) => sites.map((_, site) => new Set(all.filter(load => stops[load].includes(site)).map(load => loadVan[load])))
+
   const effort = 16000 + 30 * sites.length * all.length
   if (options.routing === 'fixed') follow(effort)
   else {
     build(shares)
+    drafted = vansAt(current.stops)
     improve(effort)
     if (current.delivered < most) {
       // Many small shares can cost a van its second load. Other ways to start are full loads for fewer sites, short trips
       // first, and the basic routes.
       for (const start of economy ? ['cheapest', 'basic'] : ['full', 'cheapest', 'basic']) {
-        const best = current
+        const [best, origin] = [current, drafted]
         if (start === 'basic') current = basic()
         else build(sites.map((_, site) => open[site] ? wanted[site] : 0), start === 'cheapest')
+        drafted = vansAt(current.stops)
         improve(effort)
-        if (!better(current, best)) current = best
+        if (!better(current, best)) [current, drafted] = [best, origin]
       }
       refill()
       improve(effort)
@@ -530,6 +535,8 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
         opensAt: site.open[0], closesAt: site.open[1], dailyBudget: options.dailyBudget,
       } }]
     })
+    // A trade is a site that ends up on another van than the one that won it. What the search tried and dropped is not one.
+    const trades = options.routing === 'swarm' ? vansAt(stops).filter((vans, site) => drafted[site].size && [...vans].some(van => !drafted[site].has(van))).length : 0
     return { options, trips, unmet, targets, metrics: measure(snapshot, trips, dayEnd(world)), operations, bids, trades }
   }
 

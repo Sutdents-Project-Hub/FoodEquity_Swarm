@@ -45,8 +45,8 @@ function message(event: EngineEvent | undefined, w: Words) {
       ? t(`Replanned within ${cash(data.ceiling)}.`, `按 ${cash(data.ceiling)} 上限重新規劃。`)
       : t('Built routes from today’s supply.', '按今天的供應量安排路線。')
     case 'plan-proposed': return Number(data?.bids)
-      ? t(`The vans placed ${n(Number(data?.bids))} bids and swapped stops ${n(Number(data?.trades))} times. ${n(Number(data?.onTime))} meals on time.`,
-        `車隊出價 ${n(Number(data?.bids))} 次、換站 ${n(Number(data?.trades))} 次，${n(Number(data?.onTime))} 份可準時送達。`)
+      ? t(`The vans placed ${n(Number(data?.bids))} bids${Number(data?.trades) ? ` and traded stops ${n(Number(data?.trades))} ${Number(data?.trades) === 1 ? 'time' : 'times'}` : ''}. ${n(Number(data?.onTime))} meals on time.`,
+        `車隊出價 ${n(Number(data?.bids))} 次${Number(data?.trades) ? `，車與車換站 ${n(Number(data?.trades))} 次` : ''}，${n(Number(data?.onTime))} 份可準時送達。`)
       : t(`${n(Number(data?.onTime))} meals on time.`, `${n(Number(data?.onTime))} 份可準時送達。`)
     case 'review-rejected': return typeof data?.overBy === 'number'
       ? t(`${cash(data.overBy)} over the limit. Back to Planning.`, `這版超出上限 ${cash(data.overBy)}，退回重新規劃。`)
@@ -70,7 +70,8 @@ function stationNotes(events: EngineEvent[], state: DayState, w: Words) {
   const over = verdict?.type === 'review-rejected' ? verdict.data.overBy : undefined
   return [
     report && disruptionName(report.data.change as Disruption, w, state.snapshot.world.sites),
-    draft && (Number(draft.bids) ? t(`${n(Number(draft.bids))} bids, ${n(Number(draft.trades))} swaps`, `出價 ${n(Number(draft.bids))}、換站 ${n(Number(draft.trades))}`)
+    draft && (Number(draft.bids) ? t(`${n(Number(draft.bids))} bids${Number(draft.trades) ? `, ${n(Number(draft.trades))} stop ${Number(draft.trades) === 1 ? 'trade' : 'trades'}` : ''}`,
+      `出價 ${n(Number(draft.bids))}${Number(draft.trades) ? `、車間換站 ${n(Number(draft.trades))}` : ''}`)
       : t(`${n(Number(draft.onTime))} on time`, `${n(Number(draft.onTime))} 份準時`)),
     verdict && (verdict.type === 'review-passed' ? t('Within limits', '符合限制')
       : typeof over === 'number' ? t(`${cash(over)} over`, `超出 ${cash(over)}`) : t('Returned', '退回')),
