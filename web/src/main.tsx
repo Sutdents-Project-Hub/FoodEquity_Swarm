@@ -1,0 +1,274 @@
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { BarChart3, ClipboardCheck, GitCompareArrows, Map, Truck } from 'lucide-react'
+import '@fontsource/lato/latin-400.css'
+import '@fontsource/lato/latin-700.css'
+import '@fontsource/lato/latin-900.css'
+import type { Command, DayState, Options } from './engine'
+import type { Forecast, WorkerRequest, WorkerResponse } from './engine/worker'
+import Today from './ui/Today'
+import type { Comparison } from './ui/Compare'
+import { words } from './ui/format'
+import type { Language, Words } from './ui/format'
+import { Plate } from './ui/Illustrations'
+import { dayEnd, nextVan } from './ui/plans'
+import './style.css'
+
+const Compare = lazy(() => import('./ui/Compare'))
+const Review = lazy(() => import('./ui/Review'))
+const Drive = lazy(() => import('./ui/Drive'))
+const Results = lazy(() => import('./ui/Results'))
+const storageKey = 'foodequity-session-v1'
+const sections = [
+  { href: '/', icon: Map, en: 'Today', zh: '今天' },
+  { href: '/compare', icon: GitCompareArrows, en: 'Compare', zh: '比較' },
+  { href: '/review', icon: ClipboardCheck, en: 'Review', zh: '審查' },
+  { href: '/drive', icon: Truck, en: 'Drive', zh: '送餐' },
+  { href: '/results', icon: BarChart3, en: 'Results', zh: '結果' },
+] as const
+
+const reviewInitial: Options = { policy: 'welfare', routing: 'swarm', welfareWeight: 2.4 } as const
+const readPath = () => window.location.pathname.replace(/\/+$/, '') || '/'
+const preference = '(prefers-reduced-motion: reduce)'
+
+function storedLanguage(): Language {
+  try { return localStorage.getItem('foodequity-language') === 'zh-Hant' ? 'zh-Hant' : 'en' }
+  catch { return 'en' }
+}
+
+function useSimulation(enabled: boolean) {
+  const worker = useRef<Worker | null>(null)
+  const pending = useRef<((response: WorkerResponse | undefined) => void) | undefined>(undefined)
+  const [data, setData] = useState<{ state: DayState; forecast: Forecast }>()
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState<'save' | 'restore' | 'request' | 'start' | 'rejected'>()
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    if (!enabled) return
+    const fail = () => {
+      setBusy(false)
+      setError('start')
+      const resolve = pending.current
+      pending.current = undefined
+      resolve?.(undefined)
+    }
+    let engine: Worker
+    try { engine = new Worker(new URL('./engine/worker.ts', import.meta.url), { type: 'module' }) }
+    catch { fail(); return }
+    worker.current = engine
+    engine.onmessage = ({ data: response }: MessageEvent<WorkerResponse>) => {
+      const resolve = pending.current
+      pending.current = undefined
+      setBusy(false)
+      if (response.type === 'state') {
+        setData(response)
+        if (response.notice) setError('restore')
+        if (response.state.events.at(-1)?.type === 'action-rejected') setError('rejected')
+        try {
+          const session = { format: 1, world: response.state.initialWorld, commands: response.state.commands }
+          localStorage.setItem(storageKey, JSON.stringify(session))
+        } catch { setError('save') }
+      } else if (response.type === 'error') setError('request')
+      resolve?.(response)
+    }
+    engine.onerror = fail
+    let session: unknown
+    try { session = JSON.parse(localStorage.getItem(storageKey) ?? 'null') }
+    catch { session = { invalid: true } }
+    engine.postMessage({ type: 'initialize', session } satisfies WorkerRequest)
+    return () => {
+      engine.terminate()
+      worker.current = null
+      pending.current?.(undefined)
+      pending.current = undefined
+    }
+  }, [attempt, enabled])
+
+  const request = useCallback((message: WorkerRequest) => new Promise<WorkerResponse | undefined>(resolve => {
+    if (!worker.current || pending.current) { resolve(undefined); return }
+    setBusy(true)
+    setError(undefined)
+    pending.current = resolve
+    worker.current.postMessage(message)
+  }), [])
+
+  return { data, error, busy, request, retry: () => {
+    setBusy(true)
+    setError(undefined)
+    setAttempt(value => value + 1)
+  } }
+}
+
+function Loading({ w }: { w: Words }) {
+  return <section className="panel empty"><Plate fill={.55} size={76} /><p role="status">{w.t('Opening the delivery day…', '正在載入送餐安排…')}</p></section>
+}
+
+class PageBoundary extends Component<{ children: ReactNode; w: Words }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() {
+    const { t } = this.props.w
+    return this.state.failed ? <section className="panel empty"><h1 id="page-title" tabIndex={-1}>{t('This screen could not load', '無法開啟這個畫面')}</h1>
+      <button className="primary" onClick={() => location.reload()}>{t('Reload page', '重新載入頁面')}</button>
+    </section> : this.props.children
+  }
+}
+
+function App() {
+  const [language, setLanguage] = useState<Language>(storedLanguage)
+  const [path, setPath] = useState(readPath)
+  const [simulationEnabled, setSimulationEnabled] = useState(() => readPath() !== '/results')
+  const lastFocusedPath = useRef(path)
+  const [reduced, setReduced] = useState(() => matchMedia(preference).matches)
+  const [comparisonSettings, setComparisonSettings] = useState<Options>(reviewInitial)
+  const [reviewEdits, setReviewEdits] = useState<Options>()
+  const [comparison, setComparison] = useState<{ state: DayState; options: Options; entries: Comparison }>()
+  const [compareRetry, setCompareRetry] = useState(0)
+  const { data, error, busy, request, retry } = useSimulation(simulationEnabled)
+  const state = data?.state
+  const w = words(language)
+  const { t } = w
+  const reviewSettings = reviewEdits ?? (state?.commands.some(command => command.type === 'plan') ? state.options : reviewInitial)
+  const vanId = path.startsWith('/drive/') ? path.slice(7) : state ? nextVan(state) : 'van-1'
+  const page = path === '/drive' || path.startsWith('/drive/') ? '/drive' : path
+  const known = sections.some(item => item.href === page)
+
+  useEffect(() => {
+    const historyChanged = () => {
+      const next = readPath()
+      setPath(next)
+      if (next !== '/results') setSimulationEnabled(true)
+    }
+    const media = matchMedia(preference)
+    const preferenceChanged = () => setReduced(media.matches)
+    window.addEventListener('popstate', historyChanged)
+    media.addEventListener('change', preferenceChanged)
+    return () => {
+      window.removeEventListener('popstate', historyChanged)
+      media.removeEventListener('change', preferenceChanged)
+    }
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.lang = language
+    try { localStorage.setItem('foodequity-language', language) } catch { /* Language still works for this visit. */ }
+  }, [language])
+
+  useEffect(() => {
+    if (lastFocusedPath.current === path) return
+    lastFocusedPath.current = path
+    window.scrollTo(0, 0)
+    let focused = false
+    const focus = () => {
+      if (!focused) {
+        const heading = document.querySelector<HTMLElement>('#page-title')
+        if (heading) { heading.focus({ preventScroll: true }); focused = true }
+      }
+    }
+    focus()
+    if (focused) return
+    const observer = new MutationObserver(() => { focus(); if (focused) observer.disconnect() })
+    const main = document.querySelector('main')
+    if (main) observer.observe(main, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [path])
+
+  useEffect(() => {
+    if (page !== '/compare' || !state) return
+    let active = true
+    void request({ type: 'compare', options: comparisonSettings }).then(response => {
+      if (active && response?.type === 'comparison') setComparison({ state, options: comparisonSettings, entries: response.entries })
+    })
+    return () => { active = false }
+  }, [page, state, comparisonSettings, compareRetry, request])
+
+  function go(destination: string) {
+    if (destination === path) return
+    history.pushState(null, '', destination)
+    setPath(destination)
+    if (destination !== '/results') setSimulationEnabled(true)
+  }
+
+  async function act(command: Command) {
+    const response = await request({ type: 'command', command })
+    return response?.type === 'state' && response.state.events.at(-1)?.type !== 'action-rejected'
+  }
+
+  const alerts = {
+    save: t('This browser could not save the day. You can keep going here.', '瀏覽器無法儲存今天的進度，仍可在本頁繼續。'),
+    restore: t('The saved day could not be opened. A fresh day is ready.', '無法讀取先前進度，已開啟新的一天。'),
+    request: t('That change could not be completed. Try again.', '這項變更未能完成，請重試。'),
+    start: t('The delivery day could not load.', '無法載入送餐安排。'),
+    rejected: t('That action is unavailable with the current plan. Check the route or request a review.', '目前的方案無法執行這項操作，請查看路線或重新審查。'),
+  }
+
+  function link(event: React.MouseEvent<HTMLAnchorElement>, href: string) {
+    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault()
+      go(href)
+    }
+  }
+
+  return <>
+    <a className="skip" href="#content">{t('Skip to content', '跳到主要內容')}</a>
+    <div className="app-shell">
+      <aside className="shell-nav">
+        <a href="/" className="brand" onClick={event => link(event, '/')}><Plate fill={.71} size={38} /><span>FoodEquity <strong>Swarm</strong></span></a>
+        <nav aria-label={t('Main navigation', '主選單')}>{sections.map(({ href, icon: Icon, en, zh }) => {
+          const url = href === '/drive' && state ? `/drive/${nextVan(state)}` : href
+          return <a key={href} href={url} aria-current={page === href ? 'page' : undefined} onClick={event => link(event, url)}>
+            <Icon size={21} />{t(en, zh)}</a>
+        })}</nav>
+        <div className="shell-tools"><span className="simulation"><i />{t('Simulation', '模擬情境')}</span>
+          <button type="button" className="language" lang={language === 'en' ? 'zh-Hant' : 'en'}
+            aria-label={language === 'en' ? '切換為繁體中文' : 'Switch to English'}
+            onClick={() => setLanguage(value => value === 'en' ? 'zh-Hant' : 'en')}>{language === 'en' ? '繁體中文' : 'English'}</button>
+        </div>
+      </aside>
+      <main id="content" tabIndex={-1}>
+        <PageBoundary key={path} w={w}><Suspense fallback={<Loading w={w} />}>
+          {error && (page !== '/results' || state) && <p className="notice" role="alert">{alerts[error]}</p>}
+          {!known ? <section className="panel empty"><h1 id="page-title" tabIndex={-1}>{t('This page is off the route', '找不到這個頁面')}</h1>
+            <a className="primary" href="/" onClick={event => link(event, '/')}>{t('Go to Today', '回到今天')}</a></section>
+          : page === '/results' ? <Results w={w} />
+          : !state || !data ? busy ? <Loading w={w} /> : <section className="panel empty"><h1 id="page-title" tabIndex={-1}>{t('Delivery day unavailable', '無法開啟送餐日')}</h1>
+            <button type="button" className="primary" onClick={retry}>{t('Try again', '重試')}</button></section>
+          : page === '/' ? <Today state={state} forecast={data.forecast} w={w} busy={busy} reduced={reduced}
+            onDisrupt={change => act({ type: 'disrupt', change })} onDrive={id => go(`/drive/${id}`)} onCompare={() => go('/compare')}
+            onClose={() => void act({ type: 'advance', minutes: dayEnd - state.snapshot.world.now })} onNext={() => void act({ type: 'next-day' })} />
+          : page === '/compare' ? <Compare state={state} w={w} busy={busy}
+            entries={comparison?.state === state && comparison.options === comparisonSettings ? comparison.entries : undefined}
+            options={comparisonSettings} update={setComparisonSettings} retry={() => setCompareRetry(value => value + 1)}
+            choose={policy => {
+              const options = { ...comparisonSettings, policy,
+                dailyBudget: reviewSettings.dailyBudget ?? (state.snapshot.effects.length ? 450 : undefined) }
+              setReviewEdits(options)
+              go('/review')
+              void act({ type: 'plan', options })
+            }} />
+          : page === '/review' ? <Review state={state} w={w} busy={busy} reduced={reduced} settings={reviewSettings} setSettings={setReviewEdits}
+            replan={(budget?: number) => {
+              const options = budget === undefined ? reviewSettings : { ...reviewSettings, dailyBudget: budget }
+              setReviewEdits(options)
+              void act({ type: 'plan', options })
+            }}
+            approve={taskId => void act({ type: 'approve', taskId })}
+            goDrive={() => go(`/drive/${nextVan(state)}`)} goCompare={() => go('/compare')} />
+          : <Drive state={state} vanId={vanId} w={w} busy={busy} chooseVan={id => go(`/drive/${id}`)} goReview={() => go('/review')}
+            deliver={(id, stop, meals) => {
+              void (async () => {
+                const until = stop.arrive - state.snapshot.world.now
+                if (until > 0 && !await act({ type: 'advance', minutes: until })) return
+                await act({ type: 'deliver', vanId: id, stopId: stop.id, meals })
+              })()
+            }} />}
+        </Suspense></PageBoundary>
+        <footer>{t('Contains information licensed under the Open Government Licence – Toronto.', '含依多倫多市開放政府授權條款使用的資料。')}</footer>
+      </main>
+    </div>
+  </>
+}
+
+createRoot(document.getElementById('root')!).render(<App />)
