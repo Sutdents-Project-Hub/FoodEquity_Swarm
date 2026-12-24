@@ -46,7 +46,8 @@ export default function Compare({ state, closed, entries, options, busy, w, choo
     summary = t(`Today, “${rule(fewest)}” leaves the fewest people waiting.`, `今天「${rule(fewest)}」讓最少人等餐。`)
   } else if (feasible.length > 1 && !featured.length) {
     // Equal counts do not make it the same people. The low-income share shows when they are not.
-    summary = least === best ? t('Today, every site has the same number of people waiting under all three rules.', '今天三種規則下，各站等餐的人數都一樣。')
+    summary = !waits.some(Boolean) ? t('Today, all three rules bring everyone a meal.', '今天三種規則都能讓每個人領到餐。')
+      : least === best ? t('Today, every site has the same number of people waiting under all three rules.', '今天三種規則下，各站等餐的人數都一樣。')
       : reach ? t(`Today, every site has the same number waiting under all three rules, but not the same people. “${rule(reach)}” meets the most low-income need: ${best}, against ${least} at the lowest.`,
         `今天三種規則下，各站等餐的人數都一樣，但等的人不同。「${rule(reach)}」滿足最多低收入需求，有 ${best}，最低的規則是 ${least}。`)
       : t(`Today, every site has the same number waiting under all three rules, but not the same people. Low-income need met goes from ${least} to ${best}.`,

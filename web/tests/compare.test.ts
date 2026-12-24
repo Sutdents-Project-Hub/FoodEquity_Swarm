@@ -27,7 +27,7 @@ describe('what Compare says about three rules', () => {
   })
 
   it('speaks of equal counts only, and claims no share of a need that is not there', () => {
-    expect(takeaway(['A,Annex,100,50'], 100).text).toBe('Today, every site has the same number of people waiting under all three rules.')
+    expect(takeaway(['A,Annex,100,50'], 100).text).toBe('Today, all three rules bring everyone a meal.')
     const { text, html } = takeaway(['A,Annex,100,0'], 50)
     expect(text).toBe('Today, every site has the same number of people waiting under all three rules.')
     expect(html).toContain('No low-income requests')
