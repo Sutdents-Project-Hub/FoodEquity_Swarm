@@ -1,8 +1,8 @@
-import { groups, outstanding, total, zero } from './model'
-import type { Demand, Leg, Options, Plan, Portion, Receipt, Site, Snapshot, Trip, Unmet, Van } from './model'
+import { asReceipts, groups, outstanding, received, total, zero } from './model'
+import type { Demand, Leg, Options, Plan, Portion, Site, Snapshot, Trip, Unmet, Van } from './model'
 import { parameters as p } from './parameters'
 import { dayEnd, firstLoad, paceOf } from './hours'
-import { allocate, bySite } from './policy'
+import { allocate, bySite, targetsFor } from './policy'
 import { availableAt, closureDelay, distance, inventory, loadsLeft, travelTime } from './world'
 import type { Lot } from './world'
 import { measure } from './metrics'
@@ -13,8 +13,33 @@ type Run = Omit<Trip, 'stops'> & { timings: Timing[] }
 type Route = { van: Van; sites: Site[]; run: Run | undefined; meals: number }
 type Offer = { route: Route; sites: Site[]; run: Run; meals: number; score: number }
 
+/**
+ * Plans every trip that has not left yet. Vans on the road keep their stops and meals: the planner sees those as handed
+ * over, and as a van that is back at the depot when its trip ends.
+ */
 export function planRoutes(snapshot: Snapshot, options: Options, ceiling = Infinity, economy = false): Plan {
-  return (snapshot.world.own ? planOwnRoutes : simulatedRoutes)(snapshot, options, ceiling, economy)
+  const route = snapshot.world.own ? planOwnRoutes : simulatedRoutes
+  const { underway } = snapshot
+  if (!underway.length) return route(snapshot, options, ceiling, economy)
+  const coming = asReceipts(underway)
+  const plan = route({
+    ...snapshot, underway: [], receipts: [...snapshot.receipts, ...coming],
+    accruedCost: underway.reduce((sum, trip) => sum + trip.cost, snapshot.accruedCost),
+  }, options, ceiling, economy)
+  // A site can be on a trip that has left and on the van's next one.
+  const used = new Set(coming.map(({ stopId }) => stopId))
+  const trips = [...underway, ...plan.trips.map(trip => ({
+    ...trip, stops: trip.stops.map(stop => used.has(stop.id) ? { ...stop, id: `${stop.id}-again` } : stop),
+  }))]
+  const supply = inventory(snapshot).reduce((sum, lot) => sum + lot.meals, 0)
+  const targets = targetsFor(snapshot, supply, options)
+  return {
+    ...plan, trips, targets, metrics: measure(snapshot, trips, dayEnd(snapshot.world)), unmet: plan.unmet.map(entry => {
+      const meals = coming.filter(({ siteId }) => siteId === entry.siteId).flatMap(({ portions }) => portions).reduce((sum, portion) => sum + portion.meals, 0)
+      return { ...entry, details: { ...entry.details, availableMeals: supply, target: total(targets[entry.siteId]),
+        requested: entry.details.requested + meals, planned: entry.details.planned + meals } }
+    }),
+  }
 }
 
 /** The routing the experiment recorded. A food bank's own day has its own, and `scripts/own-day-check.ts` compares the two. */
@@ -24,20 +49,18 @@ export function simulatedRoutes(snapshot: Snapshot, options: Options, ceiling = 
   const availableMeals = stock.reduce((sum, lot) => sum + lot.meals, 0)
   const { world, departed } = snapshot
   const able = (loads: number) => world.vans.filter(van => loadsLeft(van, departed) >= loads)
-  const first = planWave({ ...snapshot, world: { ...world, vans: able(1) } }, options, stock, 1, ceiling, economy)
+  const had = received(snapshot.receipts)
+  const first = planWave({ ...snapshot, world: { ...world, vans: able(1) } }, options, stock, 1, ceiling, economy, had)
   const vans = able(2)
   if (!vans.length || !first.stock.length || !first.unmet.length) return assemble(first.trips, first.unmet)
-  const reserved: Receipt[] = first.trips.flatMap(trip => trip.stops.map(stop => ({
-    taskId: 'first-load', stopId: stop.id, siteId: stop.siteId, vanId: trip.vanId, at: stop.arrive, portions: stop.portions,
-  })))
   const anchors = { ...snapshot.anchors, ...Object.fromEntries(first.trips.map(trip => [
     trip.vanId, { point: world.depot.point, until: trip.returnAt },
   ])) }
   const firstCost = first.trips.reduce((sum, trip) => sum + trip.cost, 0)
   const second = planWave({
-    ...snapshot, world: { ...world, vans }, anchors, receipts: [...snapshot.receipts, ...reserved],
+    ...snapshot, world: { ...world, vans }, anchors, receipts: [...snapshot.receipts, ...asReceipts(first.trips)],
     accruedCost: snapshot.accruedCost + firstCost,
-  }, options, first.stock, 2, ceiling, economy)
+  }, options, first.stock, 2, ceiling, economy, had)
   return assemble([...first.trips, ...second.trips], second.unmet, second)
 
   function assemble(trips: Trip[], unmet: Unmet[], second?: typeof first): Plan {
@@ -58,7 +81,8 @@ export function simulatedRoutes(snapshot: Snapshot, options: Options, ceiling = 
   }
 }
 
-function planWave(snapshot: Snapshot, options: Options, stock: Lot[], wave: number, ceiling: number, economy: boolean) {
+function planWave(snapshot: Snapshot, options: Options, stock: Lot[], wave: number, ceiling: number, economy: boolean,
+  had: Record<string, Demand>) {
   const { world, effects, receipts, anchors } = snapshot
   const { service } = paceOf(world)
   const operationLimit = world.vans.some(van => (van.tripLimit ?? 2) > 1) ? Math.floor(p.routingBudget / 2) : p.routingBudget
@@ -66,7 +90,7 @@ function planWave(snapshot: Snapshot, options: Options, stock: Lot[], wave: numb
   const remaining = Object.fromEntries(stock.map(lot => [lot.key, lot.meals]))
   const supply = stock.reduce((sum, lot) => sum + lot.meals, 0)
   const needs = Object.fromEntries(world.sites.map(site => [site.id, outstanding(site, receipts)]))
-  const targets = allocate(world.sites, needs, supply, options)
+  const targets = allocate(world.sites, needs, supply, options, {}, undefined, had)
   const routes: Route[] = world.vans.map(van => ({ van, sites: [], run: undefined, meals: 0 }))
   const distances = new Map<string, number>()
   let operations = 0

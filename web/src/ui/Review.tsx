@@ -45,8 +45,8 @@ function message(event: EngineEvent | undefined, w: Words) {
       ? t(`Replanned within ${cash(data.ceiling)}.`, `按 ${cash(data.ceiling)} 上限重新規劃。`)
       : t('Built routes from today’s supply.', '按今天的供應量安排路線。')
     case 'plan-proposed': return Number(data?.bids)
-      ? t(`The vans placed ${n(Number(data?.bids))} bids and swapped stops ${n(Number(data?.trades))} times. ${n(Number(data?.onTime))} meals on time.`,
-        `車隊出價 ${n(Number(data?.bids))} 次、換站 ${n(Number(data?.trades))} 次，${n(Number(data?.onTime))} 份可準時送達。`)
+      ? t(`The vans placed ${n(Number(data?.bids))} bids${Number(data?.trades) ? ` and traded stops ${n(Number(data?.trades))} ${Number(data?.trades) === 1 ? 'time' : 'times'}` : ''}. ${n(Number(data?.onTime))} meals on time.`,
+        `車隊出價 ${n(Number(data?.bids))} 次${Number(data?.trades) ? `，車與車換站 ${n(Number(data?.trades))} 次` : ''}，${n(Number(data?.onTime))} 份可準時送達。`)
       : t(`${n(Number(data?.onTime))} meals on time.`, `${n(Number(data?.onTime))} 份可準時送達。`)
     case 'review-rejected': return typeof data?.overBy === 'number'
       ? t(`${cash(data.overBy)} over the limit. Back to Planning.`, `這版超出上限 ${cash(data.overBy)}，退回重新規劃。`)
@@ -70,9 +70,10 @@ function stationNotes(events: EngineEvent[], state: DayState, w: Words) {
   const over = verdict?.type === 'review-rejected' ? verdict.data.overBy : undefined
   return [
     report && disruptionName(report.data.change as Disruption, w, state.snapshot.world.sites),
-    draft && (Number(draft.bids) ? t(`${n(Number(draft.bids))} bids, ${n(Number(draft.trades))} swaps`, `出價 ${n(Number(draft.bids))}、換站 ${n(Number(draft.trades))}`)
+    draft && (Number(draft.bids) ? t(`${n(Number(draft.bids))} bids${Number(draft.trades) ? `, ${n(Number(draft.trades))} stop ${Number(draft.trades) === 1 ? 'trade' : 'trades'}` : ''}`,
+      `出價 ${n(Number(draft.bids))}${Number(draft.trades) ? `、車間換站 ${n(Number(draft.trades))}` : ''}`)
       : t(`${n(Number(draft.onTime))} on time`, `${n(Number(draft.onTime))} 份準時`)),
-    verdict && (verdict.type === 'review-passed' ? t('Within limits', '符合限制')
+    verdict && (verdict.type === 'review-passed' ? Number(verdict.data.cost) > (state.options.dailyBudget ?? Infinity) + .005 ? t('No new trips', '不加開車趟') : t('Within limits', '符合限制')
       : typeof over === 'number' ? t(`${cash(over)} over`, `超出 ${cash(over)}`) : t('Returned', '退回')),
     final && t(`${n(Number(final.unmetMeals))} waiting`, `${n(Number(final.unmetMeals))} 人等餐`),
   ]
@@ -276,7 +277,8 @@ function ReviewStory({ state, forecast, w, busy, reduced, settings, replan, appr
             </button>)}
         </div>}
         {shown.dailyBudget !== undefined && !refused && <p className="review-budget-note">{t(`Spending limit ${cash(shown.dailyBudget)}.`, `支出上限 ${cash(shown.dailyBudget)}。`)}{!state.snapshot.world.own && shown.dailyBudget === demoBudget &&
-          t(' Set low for this demo, so you can watch Review return a plan. It is not a real food bank’s budget.', '這是刻意設低的示範值，用來展示審查退回，不是食物銀行的真實預算。')}</p>}
+          t(' Set low for this demo, so you can watch Review return a plan. It is not a real food bank’s budget.', '這是刻意設低的示範值，用來展示審查退回，不是食物銀行的真實預算。')}{done && !choosing && reviewed && reviewed.metrics.cost > shown.dailyBudget + .005 &&
+          t(' Vans on the road already cost more than that, so no other trip leaves.', '路上的車已經花超過上限，所以不再加開其他車趟。')}</p>}
         {ready && !choosing && !finished && <button type="button" className="primary" onClick={() => approve(proposal.taskId)}>{t('Approve dispatch', '核准送餐')} <Check size={19} /></button>}
         {done && approved && !budgetEdited && !held.length && <button type="button" className="primary" onClick={goDrive}>{t('Open driver view', '開啟司機畫面')} <ArrowRight size={19} /></button>}
         {(finished || (stuck && !budgetEdited)) && <button type="button" className="primary" disabled={busy} onClick={closeDay}><Sunset size={19} />{t('Close the day', '結束今天的送餐')}</button>}

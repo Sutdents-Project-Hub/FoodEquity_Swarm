@@ -40,7 +40,7 @@ export default function ReportForm({ state, w, busy, onReport, children }: {
   const early = at !== null && at < world.now
   const wrongTime = at === null || early || at >= end
   const start = at ?? world.now
-  // A drop nobody confirmed before this moment cannot stay in the approved plan.
+  // A drop nobody confirmed before this moment has not been made, as far as the app knows. The van cannot leave that site any earlier.
   const open = state.approved?.plan.trips.flatMap(trip => trip.stops).filter(stop => stop.arrive < start &&
     !receipts.some(receipt => receipt.stopId === stop.id && receipt.taskId === state.approved?.taskId)).length ?? 0
   const lastReady = Math.min(end - 1, start + longest)
@@ -70,8 +70,8 @@ export default function ReportForm({ state, w, busy, onReport, children }: {
     <div className="report-when"><TimeField id="report-at" label={t('When', '時間')} value={at} onChange={setAt}
       error={early ? t(`The day is already at ${time(world.now)}`, `現在已經是${time(world.now)}`)
         : wrongTime ? t(`Must be between ${time(world.now)} and ${time(end)}`, `要在${time(world.now)}到${time(end)}之間`) : undefined}
-      note={open > 0 ? t(`${n(open)} ${open === 1 ? 'drop' : 'drops'} due before then ${open === 1 ? 'is' : 'are'} not confirmed, so ${open === 1 ? 'it' : 'they'} will be planned again. Confirm finished drops on Drive first.`,
-        `在這之前有 ${n(open)} 站還沒登記送達，會重新安排。已經送到的，請先到「送餐」登記。`) : undefined} /></div>
+      note={open > 0 ? t(`${n(open)} ${open === 1 ? 'drop' : 'drops'} due before then ${open === 1 ? 'is' : 'are'} not confirmed, so ${open === 1 ? 'it counts' : 'they count'} as still to come. Confirm finished drops on Drive first.`,
+        `在這之前有 ${n(open)} 站還沒登記送達，會當作還沒送到。已經送到的，請先到「送餐」登記。`) : undefined} /></div>
     <div className="disruption-grid" role="group" aria-label={t('What happened?', '發生什麼事？')}>{kinds.map(item => <button type="button" key={item} aria-pressed={kind === item}
       onClick={() => { setKind(item); setMinutes(null); setBadMinutes(false); setAmount(null); setReady(null); setUseBy(null); setTried(false) }}><Illustration kind={item} van={1} /><span>{names[item]}</span></button>)}</div>
     {kind && <form key={kind} className="report-fields" noValidate onSubmit={event => { event.preventDefault(); submit() }}>

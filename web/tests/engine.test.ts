@@ -9,7 +9,7 @@ import { total } from '../src/engine/model'
 import type { Disruption, Options, Plan } from '../src/engine/model'
 import { parameters } from '../src/engine/parameters'
 import { reviewPlan } from '../src/engine/review'
-import { createWorld, initialSnapshot, random } from '../src/engine/world'
+import { availableAt, createWorld, initialSnapshot, random } from '../src/engine/world'
 
 const options: Options = { policy: 'equal', routing: 'swarm', welfareWeight: 2.4 }
 
@@ -310,13 +310,27 @@ describe('replanning after multiple disruptions', () => {
     return dispatch(onRoad, { type: 'disrupt', change: { type: 'delay', vanId: 'van-2', minutes: 30 } })
   }
 
+  /** Meals on a van by batch: for stops it still makes, and what it brings back. */
+  function aboard({ snapshot }: ReturnType<typeof createDay>, vanId: string) {
+    const meals = new Map<string, number>()
+    const count = (batchId: string, amount: number) => meals.set(batchId, (meals.get(batchId) ?? 0) + amount)
+    for (const hold of snapshot.holds) if (hold.vanId === vanId) count(hold.batchId, hold.meals)
+    for (const trip of snapshot.underway) if (trip.vanId === vanId) {
+      for (const { batchId, meals } of trip.stops.flatMap(stop => stop.portions)) count(batchId, meals)
+    }
+    return meals
+  }
+  const sum = (meals: Map<string, number>) => [...meals.values()].reduce((sum, amount) => sum + amount, 0)
+
   it('keeps all 360 meals aboard across approval and a second, all-day failure', () => {
     const delayed = strand(1)
-    const initial = delayed.snapshot.holds.filter(hold => hold.vanId === 'van-2')
-    expect(initial.reduce((sum, hold) => sum + hold.meals, 0)).toBe(360)
-    expect(initial.every(hold => hold.until === 545)).toBe(true)
+    expect(sum(aboard(delayed, 'van-2'))).toBe(360)
+    // The delayed van goes on with its route half an hour later.
+    const route = approve(createDay(1)).approved!.plan.trips.find(trip => trip.vanId === 'van-2')!
+    expect(delayed.snapshot.underway.find(trip => trip.vanId === 'van-2')!.stops[0]).toMatchObject({ siteId: route.stops[0].siteId, ready: route.stops[0].ready + 30 })
     const resumed = dispatch(approve(delayed), { type: 'advance', minutes: 5 })
     const stopped = dispatch(resumed, { type: 'disrupt', change: { type: 'breakdown', vanId: 'van-2' } })
+    expect(stopped.snapshot.underway.some(trip => trip.vanId === 'van-2')).toBe(false)
     const kept = stopped.snapshot.holds.filter(hold => hold.vanId === 'van-2')
     expect(kept.reduce((sum, hold) => sum + hold.meals, 0)).toBe(360)
     expect(kept.every(hold => hold.until >= parameters.end)).toBe(true)
@@ -326,33 +340,30 @@ describe('replanning after multiple disruptions', () => {
     for (let seed = 1; seed <= 10; seed++) {
       const rng = random(seed)
       let day = strand(seed)
-      const original = day.snapshot.holds.filter(hold => hold.vanId === 'van-2')
-      expect(original.length).toBeGreaterThan(0)
-      const firstRelease = Math.min(...original.map(hold => hold.until))
+      const original = aboard(day, 'van-2')
+      expect(sum(original)).toBeGreaterThan(0)
       const events: Disruption[] = [
         { type: 'breakdown', vanId: 'van-2', minutes: 25 },
         { type: 'delay', vanId: 'van-2', minutes: 12 },
         { type: 'breakdown', vanId: 'van-2' },
       ]
-      let release = firstRelease
       for (const { change } of events.map(change => ({ change, key: rng() })).sort((a, b) => a.key - b.key)) {
         if (rng() < .75) day = approve(day)
         day = dispatch(day, { type: 'advance', minutes: 1 + Math.floor(rng() * 3) })
         day = dispatch(day, { type: 'disrupt', change })
-        // The seeded transitions all occur while the original truck is still away and unavailable.
-        const minutes = 'minutes' in change ? change.minutes : undefined
-        if (minutes === undefined) release = Math.max(release, parameters.end)
-        else if (release < parameters.end) release += minutes
-        // A repair time is the only thing that brings a van back once it was out for the day.
-        else if (change.type === 'breakdown') release = day.snapshot.world.now + minutes
+        // Nobody confirmed a drop, so every meal is still on the van, and it cannot be back before it can drive again.
+        expect(aboard(day, 'van-2')).toEqual(original)
+        const { world, holds, effects, underway } = day.snapshot
+        const back = Math.max(...holds.filter(hold => hold.vanId === 'van-2').map(hold => hold.until),
+          ...underway.filter(trip => trip.vanId === 'van-2').map(trip => trip.returnAt))
+        expect(back).toBeGreaterThan(availableAt(world.vans[1], effects, world.now))
         const projected = dispatch(day, { type: 'plan', options: settings }).proposal!.plan
         const m = projected.metrics
         expect(m.onTime + m.late + m.discarded + m.undelivered).toBe(m.stock)
-        for (const batch of day.snapshot.world.stock) {
-          const mealsStillAboard = original.filter(hold => hold.batchId === batch.id).reduce((sum, hold) => sum + hold.meals, 0)
-          const reroutedEarly = projected.trips.filter(trip => trip.loadAt < release).flatMap(trip => trip.stops)
+        for (const batch of world.stock) {
+          const reroutedEarly = projected.trips.filter(trip => trip.vanId !== 'van-2' && trip.loadAt < back).flatMap(trip => trip.stops)
             .flatMap(stop => stop.portions).filter(portion => portion.batchId === batch.id).reduce((sum, portion) => sum + portion.meals, 0)
-          expect(reroutedEarly + mealsStillAboard).toBeLessThanOrEqual(batch.meals)
+          expect(reroutedEarly + (original.get(batch.id) ?? 0)).toBeLessThanOrEqual(batch.meals)
         }
       }
     }

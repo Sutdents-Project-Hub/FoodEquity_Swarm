@@ -219,6 +219,42 @@ test('leaves the clock and the approved routes alone when a report does not fit'
 })
 
 for (const language of ['en', 'zh-Hant']) {
+  test(`keeps the drops of a van on the road when guests turn up elsewhere (${language})`, async ({ page }) => {
+    const say = (en: string, chinese: string) => language === 'en' ? en : chinese
+    await page.setViewportSize({ width: 390, height: 844 })
+    const { id, point } = neighbourhoods.find(({ name }) => name === 'Annex')!
+    const setup = filled([100, 100, 0], 1, 200, (_, index) => ({ name: ['Annex', 'Bloor', 'North Hall'][index], neighbourhoodId: id, point, opens: 480, closes: 720 }))
+    await openSetup(page, { ...setup, vans: setup.vans.map(van => ({ ...van, capacity: 100 })) }, language)
+    await button(page, say('Plan this day', '開始規劃這一天')).click()
+    await button(page, say('Review today’s plan', '審查今天的方案')).click()
+    await button(page, say('Approve dispatch', '核准送餐')).click()
+    await button(page, say('Open driver view', '開啟司機畫面')).click()
+    await button(page, say('Delivered', '確認送達')).click()
+    await expect(page.locator('#drive-title')).toHaveText('Bloor')
+    const arrival = await page.locator('.arrival strong').textContent()
+    await go(page, say('Today', '今天'))
+    await expect(page.locator('.headcount')).toHaveText('0')
+    await button(page, say('Report a change', '回報狀況')).click()
+    // The van is out with its last load.
+    await page.locator('#report-at').fill('08:47')
+    await button(page, say('More guests come', '來了更多人')).click()
+    await page.locator('#report-site').selectOption({ label: 'North Hall' })
+    await page.locator('#report-amount').fill('5')
+    await button(page, say('Report it', '送出回報')).click()
+    await button(page, say('Replan delivery', '重新規劃送餐')).click()
+    await expect(page.locator('.headcount')).toHaveText('5')
+    await button(page, say('Review this plan', '審查這份方案')).click()
+    await expect(page.locator('.gauges dd').first()).toHaveText('200')
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+    await button(page, say('Approve dispatch', '核准送餐')).click()
+    await button(page, say('Open driver view', '開啟司機畫面')).click()
+    await expect(page.locator('#drive-title')).toHaveText('Bloor')
+    await expect(page.locator('.arrival strong')).toHaveText(arrival!)
+    await button(page, say('Delivered', '確認送達')).click()
+    await expect(page.locator('.receipt')).toContainText('100')
+  })
+
   test(`asks which number and which site a report means on a phone (${language})`, async ({ page }) => {
     const zh = language !== 'en'
     const say = (en: string, chinese: string) => zh ? chinese : en

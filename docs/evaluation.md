@@ -54,14 +54,16 @@ The extra van also costs $42 to keep ready on every one of these days, whatever 
 
 ## Routes for a food bank's own day
 
-A day somebody enters has its own route planner, so the results above say nothing about it. [`scripts/own-day-best.ts`](../web/scripts/own-day-best.ts) checks it on 600 made-up small days: one van, one to four sites, up to three batches of food, with hours, food or room too tight to serve everyone on nearly all of them. For each day it tries every order of stops, every pair of trips and every useful waiting time, and works out the most meals any route could bring. It uses none of the planner's code.
+A day somebody enters has its own route planner, so the results above say nothing about it. [`scripts/own-day-best.ts`](../web/scripts/own-day-best.ts) checks it on 1,200 made-up small days: one van, one to four sites, up to three batches of food, with hours, food or room too tight to serve everyone on nearly all of them. On 696 of them food comes in late, keeps for an hour or less, and has to reach sites with narrow hours. A further 192 days came up where no route can bring a single meal, and they are left out.
 
-| 3,600 plans, three rules, van teamwork and central planning | Bring as many meals as any route could |
-| --- | --- |
-| Routes of an own day | 3,600 |
-| Basic routes of the simulated days, on the same lists | 2,951 |
+For each day the check tries every order of stops, every pair of trips and every useful waiting time, and works out how many meals any route could bring at most. It uses none of the planner's code. The answer is an upper bound: a plan that reaches it brings the most meals possible, but a plan below it would not show how many more could have gone out.
 
-No plan broke a limit on opening hours, fresh food, stock, room on board, working hours or meals asked for. This proves the number of meals on small days only. It does not cover cost, the sharing rule, or days with more sites and vans, where trying every route is out of reach. Larger lists are compared with the basic routes in [architecture](architecture.md#a-food-banks-own-day).
+| 7,200 plans, three rules, van teamwork and central planning | Reach the upper bound | Stay below it |
+| --- | --- | --- |
+| Routes of an own day | 7,200 | 0 |
+| Basic routes of the simulated days, on the same lists | 4,468 | 2,732 |
+
+No plan broke a limit on opening hours, fresh food, stock, room on board, working hours or meals asked for. This proves the number of meals on small days only. It does not cover cost, the sharing rule, or days with more sites and vans, where trying every route is out of reach. An earlier planner missed meals on some of these days, and we used them to improve it, so they are no longer an independent test. With more than five sites or several vans the search is shorter, and it can miss a plan where several drops have to give up food for each other at once. Larger lists are compared with the basic routes in [architecture](architecture.md#a-food-banks-own-day).
 
 ## Reading a one-sentence report
 

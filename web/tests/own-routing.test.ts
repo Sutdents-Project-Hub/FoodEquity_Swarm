@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { applyChange, comparePolicies, dispatch, evaluatePlan, nextStop, startDay } from '../src/engine/coordinator'
 import type { Command, DayState } from '../src/engine/coordinator'
 import { forecastDay } from '../src/engine/forecast'
-import type { Options, Plan, World } from '../src/engine/model'
+import type { Effect, Options, Plan, Snapshot, World } from '../src/engine/model'
 import { importSites } from '../src/engine/own-csv'
 import { findStops, newSetup, newVan, ownWorld } from '../src/engine/own-day'
 import type { Setup } from '../src/engine/own-day'
 import { reviewPlan } from '../src/engine/review'
 import { planRoutes } from '../src/engine/routing'
-import { createWorld, initialSnapshot, neighbourhoods, random } from '../src/engine/world'
+import { availableAt, createWorld, initialSnapshot, neighbourhoods, random } from '../src/engine/world'
 import { checkTotals, openWorker } from './support'
 
 const short = 'name,neighbourhood,meals'
@@ -82,6 +82,16 @@ describe('routes for a food bank’s own day', () => {
       expect(plan.unmet.map(entry => [entry.siteId, entry.code]), label).toEqual([['place-1', 'supply'], ['place-2', 'window']])
     })
   })
+
+  it('feeds a site from two batches when the first trip should leave food behind for another site', () => {
+    // B can only use the first batch, so every meal A takes from it is one that B misses. A x and B 60 - x leaves A
+    // 60 - x of the second batch, and the second trip has room for 60. The best is x = 30: 90 meals.
+    const day = open([long, 'A,Annex,60,08:00,10:25,100', 'B,Annex,60,10:30,10:32,0'], [{ meals: 60, readyAt: 480, useBy: 840 }, { meals: 60, readyAt: 600, useBy: 625 }], [60])
+    each(day, (plan, label) => {
+      expect(drops(plan, day.snapshot.world), label).toEqual([['A 30 at 496'], ['A 30 at 616', 'B 30 at 630']])
+      expect(plan.metrics.onTime, label).toBe(90)
+    })
+  })
 })
 
 describe('two loads a day for each van, whatever plan they belong to', () => {
@@ -131,7 +141,8 @@ describe('two loads a day for each van, whatever plan they belong to', () => {
     expect(Object.values(left).some(Boolean)).toBe(true)
     const { proposal } = evaluatePlan(day.snapshot, options)
     for (const van of day.snapshot.world.vans) {
-      expect((left[van.id] ?? 0) + proposal!.plan.trips.filter(trip => trip.vanId === van.id).length).toBeLessThanOrEqual(2)
+      const next = proposal!.plan.trips.filter(trip => trip.vanId === van.id && !day.snapshot.underway.some(kept => kept.vanId === van.id && kept.loadAt === trip.loadAt))
+      expect((left[van.id] ?? 0) + next.length).toBeLessThanOrEqual(2)
     }
   })
 })
@@ -177,6 +188,113 @@ describe('a report that does not fit the day', () => {
     expect(together.day.snapshot).toEqual(apart.day.snapshot)
     expect(together.forecast).toEqual(apart.forecast)
     expect((await together.reload()).forecast).toEqual(together.forecast)
+  })
+})
+
+describe('a van that is repaired before its driver starts', () => {
+  const rows = [long, 'A,Annex,100,08:00,09:00,0', 'B,Annex,100,08:00,09:00,0', 'C,Annex,0,08:00,09:00,0']
+  const early = () => {
+    const setup = list(rows, 200, [1, 200])
+    return ownWorld({ ...setup, vans: [setup.vans[0], { ...setup.vans[1], out: 600 }] })
+  }
+
+  it('does not leave before the shift, and Review checks that by itself', () => {
+    const day = run(startDay(early()),
+      { type: 'disrupt', change: { type: 'breakdown', vanId: 'van-2' } },
+      { type: 'disrupt', change: { type: 'breakdown', vanId: 'van-2', minutes: 20 } })
+    each(day, (plan, label) => expect(plan.trips.map(trip => trip.vanId), label).toEqual(['van-1', 'van-1']))
+    // The same route planned for a van whose shift does start at 8:00.
+    const sooner = structuredClone(day.snapshot)
+    sooner.world.vans[1].shift = [480, sooner.world.vans[1].shift[1]]
+    const plan = planRoutes(sooner, { policy: 'equal', routing: 'swarm', welfareWeight: 2.4 })
+    expect(plan.trips.find(trip => trip.vanId === 'van-2')!.loadAt).toBe(500)
+    expect(reviewPlan(day.snapshot, plan).issues.filter(issue => issue.vanId === 'van-2').map(issue => issue.code)).toContain('availability')
+  })
+
+  it('comes back at the same time for the planner and for Review, whatever was reported', () => {
+    const next = random(4)
+    const int = (min: number, max: number) => min + Math.floor(next() * (max - min + 1))
+    const [van] = ownWorld(list(rows, 200, [200])).vans
+    const valid = planRoutes(initialSnapshot(early()), { policy: 'equal', routing: 'central', welfareWeight: 2.4 })
+    for (let round = 0; round < 300; round++) {
+      let at = 480
+      const shift: [number, number] = [int(32, 48) * 15, 840]
+      const effects = Array.from({ length: int(1, 5) }, (): Effect => {
+        at += int(0, 40)
+        const minutes = int(1, 60)
+        return { at, change: next() < .35 ? { type: 'delay', vanId: van.id, minutes }
+          : { type: 'breakdown', vanId: van.id, ...(next() < .5 ? { minutes } : {}) } }
+      })
+      const ready = availableAt({ ...van, shift }, effects, at)
+      const label = JSON.stringify({ shift, effects })
+      const late = effects.reduce((from, { at, change }) => change.type === 'delay' ? Math.max(from, at) + change.minutes : from, shift[0])
+      expect(ready, label).toBeGreaterThanOrEqual(late)
+      // A route that leaves at that minute passes, and one that leaves a minute sooner does not.
+      const world = early()
+      const snapshot = { ...initialSnapshot({ ...world, now: at, vans: world.vans.map(other => other.id === van.id ? { ...van, shift } : other) }), effects }
+      const [trip] = valid.trips
+      const tooEarly = (loadAt: number) => reviewPlan(snapshot, { ...valid, trips: [{ ...trip, vanId: van.id, start: loadAt, loadAt }] })
+        .issues.some(issue => issue.code === 'availability')
+      if (ready < 1440) {
+        expect(tooEarly(ready), label).toBe(false)
+        if (ready > at) expect(tooEarly(ready - 1), label).toBe(true)
+      }
+    }
+  })
+})
+
+describe('a spending limit', () => {
+  const affordable = (snapshot: Snapshot, dailyBudget: number, policy: Options['policy'] = 'equal') => free.map(routing => {
+    const { proposal, rejections } = evaluatePlan(snapshot, { policy, routing, welfareWeight: 2.4, dailyBudget })
+    const plan = proposal?.plan
+    if (plan) expect(plan.metrics.cost).toBeLessThanOrEqual(dailyBudget + 1e-8)
+    return { onTime: plan?.metrics.onTime ?? 0, label: `$${dailyBudget} ${JSON.stringify(rejections.map(issues => issues.map(issue => issue.code)))}` }
+  })
+
+  it('leaves the van fleet a route when only one of two fits', () => {
+    const day = open([long, 'A,Annex,100,08:00,12:00,0', 'B,Annex,100,08:00,12:00,100', 'North Hall,Annex,0,08:00,12:00,100'], 200, [100, 100])
+    for (const budget of [25, 40, 47]) for (const { onTime, label } of affordable(day.snapshot, budget)) expect(onTime, label).toBe(budget < 46 ? 100 : 200)
+  })
+
+  it('never stops the van fleet from planning anything when central planning finds a route', () => {
+    const next = random(25)
+    const int = (min: number, max: number) => min + Math.floor(next() * (max - min + 1))
+    const days = Array.from({ length: 12 }, (_, round) => round % 4 === 3 ? initialSnapshot(createWorld(20261000 + round)) : open([long, ...Array.from({ length: int(2, 7) }, (_, index) => {
+      const opens = int(16, 22) * 30
+      const time = (at: number) => `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`
+      return `Site ${index},${neighbourhoods[int(0, neighbourhoods.length - 1)].name},${int(10, 120)},${time(opens)},${time(opens + int(2, 8) * 30)},${int(0, 4) * 25}`
+    })], int(50, 400), Array.from({ length: int(1, 3) }, () => int(2, 10) * 20)).snapshot)
+    let limited = 0
+    for (const [round, snapshot] of days.entries()) {
+      const { cost, onTime: most } = planRoutes(snapshot, { policy: 'equal', routing: 'central', welfareWeight: 2.4 }).metrics
+      for (const share of [.25, .5, .75]) {
+        const [central, swarm] = affordable(snapshot, Math.round(cost * share), 'equal')
+        if (central.onTime) expect(swarm.onTime, `day ${round}, ${swarm.label}`).toBeGreaterThan(0)
+        if (central.onTime && central.onTime < most) limited++
+      }
+    }
+    expect(limited).toBeGreaterThan(10)
+  }, 30_000)
+})
+
+describe('what the vans traded', () => {
+  const options: Options = { policy: 'equal', routing: 'swarm', welfareWeight: 2.4 }
+
+  it('counts only sites that ended up on another van', () => {
+    const alone = open([long, 'A,Annex,100,08:00,14:00,0', 'B,Annex,100,08:00,14:00,100', 'C,Annex,0,08:00,14:00,0'],
+      [{ meals: 100, readyAt: 480, useBy: 510 }, { meals: 100, readyAt: 600, useBy: 780 }], [100])
+    const plan = planRoutes(alone.snapshot, options)
+    expect([plan.bids > 0, plan.trades]).toEqual([true, 0])
+    const next = random(9)
+    let traded = 0
+    for (let round = 0; round < 8; round++) {
+      const rows = Array.from({ length: 9 }, (_, index) => `Site ${index},${neighbourhoods[Math.floor(next() * neighbourhoods.length)].name},${20 + Math.floor(next() * 80)}`)
+      const plan = planRoutes(open([short, ...rows], 500, [120, 120, 200]).snapshot, options)
+      expect(plan.trades).toBeLessThanOrEqual(new Set(plan.trips.flatMap(trip => trip.stops.map(stop => stop.siteId))).size)
+      if (plan.trades) traded++
+      expect(planRoutes(open([short, ...rows], 500, [120]).snapshot, options).trades).toBe(0)
+    }
+    expect(traded).toBeGreaterThan(0)
   })
 })
 

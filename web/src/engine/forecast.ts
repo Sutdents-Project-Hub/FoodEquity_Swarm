@@ -1,11 +1,12 @@
-import { dispatch, evaluatePlan, handover, liveMetrics, nextStop, sessionSchema, startDay } from './coordinator'
+import { carryOn } from './carry-on'
+import { dispatch, evaluatePlan, handover, liveMetrics, nextStop, roadOf, sessionSchema, snapshotAtCurrentPositions, startDay } from './coordinator'
 import type { DayState, Handover } from './coordinator'
-import { dayEnd, paceOf } from './hours'
+import { dayEnd } from './hours'
 import { measure } from './metrics'
 import { outstanding, total, zero } from './model'
-import type { Leg, Options, Plan, Snapshot, Stop, Trip, Unmet } from './model'
-import { demoBudget, demoRule, parameters as p } from './parameters'
-import { availableAt, closureDelay, distance, loadsLeft, travelTime } from './world'
+import type { Options, Plan, Snapshot, Trip, Unmet } from './model'
+import { demoBudget, demoRule } from './parameters'
+import { availableAt, loadsLeft } from './world'
 
 /**
  * Where the day stands.
@@ -65,7 +66,7 @@ function planInForce(day: DayState) {
   if (day.approved) return standing(day)
   // Review's first draft ignores the spending limit, so Today and Review show the same replanned routes.
   if (day.proposal && day.reviewTrace) return day.reviewTrace.plans[0]
-  const { proposal, plans } = evaluatePlan(day.snapshot, currentRule(day))
+  const { proposal, plans } = evaluatePlan(snapshotAtCurrentPositions(day), currentRule(day))
   // When no van can deliver, the honest forecast is that nobody else is served.
   return proposal?.plan ?? plans.find(plan => !plan.trips.length)
 }
@@ -103,7 +104,7 @@ export function forecastDay({ day, previous, struck }: Timeline): Forecast {
   const current = stage === 'returned' ? undefined : planInForce(day)
   if (stage === 'approved' || stage === 'lapsed' || !previous || !struck) return { ...status, current }
   const before = planInForce(previous)
-  return { ...status, current, before, unchanged: before && carryOn(before, previous, struck) }
+  return { ...status, current, before, unchanged: before && unchangedPlan(before, previous, struck) }
 }
 
 /** Counts what `trips` still deliver on top of the receipts, and who is left. */
@@ -165,100 +166,11 @@ function outcome(day: DayState): Plan {
   return { ...settle(plan, day.snapshot, [], causes), metrics }
 }
 
-/**
- * Carry on with a plan after a setback and apply only what the setback itself causes.
- *
- * Vans keep their stops, order and loads. Nothing is reassigned, reloaded or shared again.
- * - Breakdown: the van stops where it is until it is repaired, or for the rest of the day.
- * - Delay: the van does the same work later.
- * - Road closure: the detour delays that stop and every later stop on the same van.
- * - More guests: loads stay the same, so the extra guests wait.
- * - Donation: no van is due to collect the new meals, so nobody receives them.
- *
- * A driver skips a stop that has closed, whose meals have expired, or that would overrun the shift.
- * A van reloads only once it is back at the depot.
- */
-function carryOn(plan: Plan, previous: DayState, { snapshot }: DayState): Plan {
-  const { world, effects, anchors } = snapshot
-  const { now, depot } = world
-  const { change } = effects.at(-1)!
-  const causes = new Map<string, Unmet['code']>()
+/** Carries on with a plan after a setback, without asking anyone. The vans on the road and the ones still to leave all do as planned. */
+function unchangedPlan(plan: Plan, previous: DayState, { snapshot }: DayState): Plan {
+  const { trips, ...road } = roadOf(previous)
+  const { carried, causes } = carryOn(previous.approved ? trips : plan.trips, { ...road, effects: snapshot.effects })
+  const { change } = snapshot.effects.at(-1)!
   if (change.type === 'surge') causes.set(change.siteId, 'unplanned')
-  const carried = new Map<Trip, Trip>()
-
-  for (const van of world.vans) {
-    const stopped = 'vanId' in change && change.vanId === van.id
-    const here = anchors[van.id]?.point ?? depot.point
-    // Vans the setback does not touch keep their planned times.
-    const free = stopped ? availableAt(van, effects, now) : 0
-    let clock = free
-    for (const [index, trip] of plan.trips.entries()) {
-      if (trip.vanId !== van.id) continue
-      const legs: Leg[] = []
-      const stops: Stop[] = []
-      const underway = !!previous.approved && trip.depart <= now
-      let { start, loadAt, depart } = trip
-      let point = depot.point
-      let km = 0
-      let due: number | undefined
-      if (underway) {
-        const planned = previous.approved!.plan.trips[index].stops
-        const next = trip.stops.at(0)
-        const last = next ? planned[planned.findIndex(stop => stop.id === next.id) - 1] : planned.at(-1)
-        const leaves = last ? last.arrive + paceOf(world).service : trip.depart
-        start = now
-        point = here
-        clock = Math.max(clock, leaves)
-        // A van already driving there, or waiting outside, is only held up while it is stopped.
-        if (next && leaves <= now) due = stopped ? Math.max(next.ready, now) + clock - now : next.ready
-      } else {
-        const moving = !!previous.approved && trip.start <= now
-        const origin = moving && stopped ? here : trip.anchor
-        start = Math.max(start, clock)
-        km = distance(moving ? here : origin, depot.point)
-        const length = distance(origin, depot.point)
-        const atDepot = start + travelTime(length, world)
-        if (length) legs.push({ from: origin, to: depot.point, depart: start, arrive: atDepot })
-        loadAt = Math.max(loadAt, atDepot)
-        depart = loadAt + p.loading
-        clock = depart
-      }
-      for (const stop of trip.stops) {
-        const site = world.sites.find(item => item.id === stop.siteId)!
-        const length = distance(point, site.point)
-        const ready = due ?? clock + travelTime(length, world) + closureDelay(effects, site.id, clock)
-        const leaves = due === undefined ? clock : Math.max(clock, now)
-        due = undefined
-        const arrive = Math.max(ready, site.open[0])
-        const back = travelTime(distance(site.point, depot.point), world)
-        const portions = stop.portions.filter(portion =>
-          world.stock.find(batch => batch.id === portion.batchId)!.useBy >= arrive)
-        if (portions.length < stop.portions.length) causes.set(site.id, 'expiry')
-        if (arrive > site.open[1] || arrive + paceOf(world).service + back > van.shift[1]) causes.set(site.id, free < dayEnd(world) ? 'window' : 'vehicle')
-        else if (portions.length) {
-          legs.push({ from: point, to: site.point, depart: leaves, arrive: ready })
-          stops.push({ ...stop, ready, arrive, portions })
-          km += length
-          clock = arrive + paceOf(world).service
-          point = site.point
-        }
-      }
-      if (!stops.length && !underway) {
-        // Nothing left worth loading. The van is still wherever it was, so the next load waits for it.
-        clock = loadAt
-        continue
-      }
-      const length = distance(point, depot.point)
-      const returnAt = stops.length || stopped ? clock + travelTime(length, world) : Math.max(clock, trip.returnAt)
-      legs.push({ from: point, to: depot.point, depart: Math.max(clock, start), arrive: returnAt })
-      km += length
-      clock = returnAt
-      // A van that cannot get home today has no trip to show.
-      if (returnAt <= 1440) {
-        carried.set(trip, { ...trip, start, loadAt, depart, stops, legs, returnAt, km,
-          cost: km * van.costPerKm + Math.max(0, returnAt - Math.max(start, now)) / 60 * van.costPerHour })
-      }
-    }
-  }
-  return settle(plan, snapshot, plan.trips.flatMap(trip => carried.get(trip) ?? []), causes)
+  return settle(plan, snapshot, carried.map(({ trip }) => trip), causes)
 }

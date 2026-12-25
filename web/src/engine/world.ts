@@ -79,23 +79,26 @@ export function initialSnapshot(world: World): Snapshot {
   const baseline = Object.fromEntries(validated.sites.map(site => [
     site.id, { vanId: site.morningVan, order: site.morningOrder },
   ]))
-  return { world: validated, effects: [], anchors: {}, receipts: [], holds: [], accruedCost: 0, departed: {}, baseline }
+  return { world: validated, effects: [], anchors: {}, receipts: [], holds: [], accruedCost: 0, departed: {}, underway: [], baseline }
 }
 
 /** Loads a van can still take. Each van has two a day, and one that has left the depot is gone, whatever plan it was for. */
 export const loadsLeft = (van: Van, departed: Snapshot['departed']) => Math.max(0, (van.tripLimit ?? 2) - (departed[van.id] ?? 0))
 
-/** Delays and timed repairs add up. A repair time reported for a van that was out for the day brings it back. */
+/**
+ * Delays and timed repairs add up. A repair time reported for a van that was out for the day brings it back, but never
+ * before its driver starts: that is the shift, plus any delay.
+ */
 export function availableAt(van: Van, effects: Effect[], from: number) {
-  let available = van.shift[0]
+  let [driver] = van.shift
+  let available = driver
   let out = false
   for (const { at, change } of effects) {
     if ((change.type !== 'delay' && change.type !== 'breakdown') || change.vanId !== van.id) continue
-    if (change.minutes === undefined) out = true
-    else {
-      available = (out && change.type === 'breakdown' ? at : Math.max(available, at)) + change.minutes
-      if (change.type === 'breakdown') out = false
-    }
+    if (change.minutes === undefined) { out = true; continue }
+    if (change.type === 'delay') driver = Math.max(driver, at) + change.minutes
+    available = out && change.type === 'breakdown' ? Math.max(driver, at + change.minutes) : Math.max(available, at) + change.minutes
+    if (change.type === 'breakdown') out = false
   }
   return Math.max(from, out ? 1440 : available)
 }

@@ -1,7 +1,7 @@
-import { groups, outstanding, planSchema, total, zero } from './model'
+import { groups, outstanding, planSchema, total, tripSchema, zero } from './model'
 import type { Demand, Leg, Plan, Point, Snapshot } from './model'
 import { parameters } from './parameters'
-import { allocate } from './policy'
+import { targetsFor } from './policy'
 
 export type ReviewIssue = { code: string; message: string; vanId?: string; siteId?: string; overBy?: number }
 export type Review = { ok: boolean; issues: ReviewIssue[]; onTime: number; cost: number; stock: number }
@@ -91,20 +91,28 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
     return sum + Math.max(0, batch.meals - (alreadyDelivered.get(batch.id) ?? 0) - stranded)
   }, 0)
   const needs = Object.fromEntries(world.sites.map(site => [site.id, outstanding(site, receipts)]))
-  const targets = allocate(world.sites, needs, available, plan.options)
+  const targets = targetsFor(snapshot, available, plan.options)
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+  const [onRoad, planned] = [snapshot.underway, snapshot.planned?.trips ?? []].map(trips => trips.map(trip => tripSchema.parse(trip)))
+  for (const { vanId, ...trip } of onRoad) if (!plan.trips.some(other => same(other, { vanId, ...trip }))) {
+    fail('underway', `${vanId} is on the road and has to keep its stops and meals.`, vanId)
+  }
   for (const trip of plan.trips) {
     const vanId = trip.vanId
     const van = world.vans.find(candidate => candidate.id === vanId)
     const previous = previousTrips.get(vanId)
-    // Loads that left under an earlier plan still count towards the van's day.
-    if (!van || (snapshot.departed[vanId] ?? 0) + (previous?.count ?? 0) >= (van.tripLimit ?? 2)) {
+    // Loads that already left still count towards the van's day, and the trip it is on is one of them.
+    const moving = !previous && onRoad.some(other => same(other, trip))
+    if (!van || (!moving && (snapshot.departed[vanId] ?? 0) + (previous?.count ?? 0) >= (van.tripLimit ?? 2))) {
       fail('van', `Unknown van or trip limit exceeded for ${vanId}.`, vanId)
       continue
     }
     const stopsSeen = new Set<string>()
     const depot = world.depot.point
-    const origin = previous ? depot : anchors[vanId]?.point ?? depot
-    let unavailableUntil = van.shift[0]
+    const origin = moving ? trip.anchor : previous ? depot : anchors[vanId]?.point ?? depot
+    // The van and its driver are counted apart. A repair can make the van ready before the driver's day begins.
+    let driverFrom = van.shift[0]
+    let unavailableUntil = driverFrom
     let repairUnknown = false
     for (const { change, at } of effects) {
       if (change.type === 'breakdown' && change.vanId === vanId) {
@@ -114,21 +122,26 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
           repairUnknown = false
         }
       } else if (change.type === 'delay' && change.vanId === vanId) {
+        driverFrom = Math.max(at, driverFrom) + change.minutes
         unavailableUntil = Math.max(at, unavailableUntil) + change.minutes
       }
+      unavailableUntil = Math.max(unavailableUntil, driverFrom)
     }
     if (repairUnknown) unavailableUntil = 1440
-    const earliest = Math.max(world.now, unavailableUntil, previous?.returnAt ?? anchors[vanId]?.until ?? world.now)
-    if (trip.start < earliest) fail('availability', `${vanId} cannot start before ${earliest}.`, vanId)
+    const earliest = moving ? world.now : Math.max(world.now, unavailableUntil, previous?.returnAt ?? anchors[vanId]?.until ?? world.now)
+    if (trip.start < earliest || (moving && trip.stops[0].arrive < unavailableUntil)) fail('availability', `${vanId} cannot start before ${earliest}.`, vanId)
     if (origin.some((value, index) => value !== trip.anchor[index])) fail('position', 'Trip starts from the wrong position.', vanId)
-    let km = kilometres(origin, depot)
+    let km = moving ? 0 : kilometres(origin, depot)
     const atDepot = trip.start + drivingMinutes(km, speed)
     const legs: Leg[] = km > 0 ? [{ from: origin, to: depot, depart: trip.start, arrive: atDepot }] : []
-    if (trip.loadAt < atDepot || trip.depart !== trip.loadAt + parameters.loading) {
+    // The approved trip can go on when its van was being loaded at the time of the change.
+    const loading = km === 0 && trip.loadAt <= world.now && world.now < trip.depart && planned.some(other => same(other, trip))
+    if ((!moving && !loading && trip.loadAt < atDepot) || trip.depart !== trip.loadAt + parameters.loading) {
       fail('loading', 'The van needs time to reach the depot and load.', vanId)
     }
-    let point = depot
-    let clock = Math.max(trip.depart, atDepot + parameters.loading)
+    let point = moving ? origin : depot
+    let clock = moving ? trip.legs[0]?.depart ?? world.now : loading ? trip.depart : Math.max(trip.depart, atDepot + parameters.loading)
+    if (clock < world.now) fail('legs', 'A van cannot leave in the past.', vanId)
     let loaded = 0
     for (const [order, stop] of trip.stops.entries()) {
       const site = world.sites.find(candidate => candidate.id === stop.siteId)
@@ -146,7 +159,9 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
         if (at <= clock && remaining > 0) extra += Math.min(Math.floor((remaining + 1) / 2), 25)
       }
       const length = kilometres(point, site.point)
-      const earliestArrival = clock + drivingMinutes(length, speed) + extra
+      let earliestArrival = clock + drivingMinutes(length, speed) + extra
+      // A van already on this road keeps the arrival it left with. That is a rounded time, so it can only be later.
+      if (moving && !order && trip.legs[0]?.arrive >= clock + drivingMinutes(length - 1e-6, speed)) earliestArrival = trip.legs[0].arrive
       const serviceAt = Math.max(site.open[0], earliestArrival)
       if (stop.ready !== earliestArrival || stop.arrive !== serviceAt) {
         fail('arrival', `${site.name} travel ends at ${earliestArrival}, versus the planned ${stop.ready}. Service would start at ${serviceAt}.`, vanId, site.id)
@@ -175,7 +190,7 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
     if (Math.abs(km - trip.km) > 1e-7 || Math.abs(charge - trip.cost) > 1e-7) {
       fail('cost', 'Distance or cost differs from the recalculation.', vanId)
     }
-    previousTrips.set(vanId, { returnAt, count: (previous?.count ?? 0) + 1 })
+    previousTrips.set(vanId, { returnAt, count: (previous?.count ?? 0) + (moving ? 0 : 1) })
     cost += charge
   }
 
@@ -259,7 +274,9 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
     Math.abs(metrics.lowIncomeCoverage - (requestedLow ? lowIncomeOnTime / requestedLow : 1)) > 1e-9) {
     fail('summary', 'Published totals do not match the independent count.')
   }
-  if (plan.options.dailyBudget !== undefined && cost - plan.options.dailyBudget > 1e-7) {
+  // No limit can bring back money for vans that are on the road. It then stops every trip that has not left.
+  const spent = onRoad.length ? onRoad.reduce((sum, trip) => sum + trip.cost, snapshot.accruedCost + (world.backup ? parameters.backupFixedCost : 0)) : 0
+  if (plan.options.dailyBudget !== undefined && cost - Math.max(plan.options.dailyBudget, spent) > 1e-7) {
     const overBy = cost - plan.options.dailyBudget
     issues.push({ code: 'budget', message: `The plan is CAD ${overBy.toFixed(2)} over the daily budget.`, overBy })
   }
