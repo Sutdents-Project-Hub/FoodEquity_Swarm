@@ -3,19 +3,13 @@ import { createIntakeHandler } from '../api/intake.ts'
 import { intakeBridge, previewHeaders } from '../vite.config.ts'
 
 const demoUpstream: typeof fetch = async (_url, request) => {
-  const submitted = JSON.parse(String(request?.body))
-  const { message, context } = JSON.parse(submitted.input)
-  if (context.vans.some((van: Record<string, unknown>) => Object.keys(van).length !== 1) ||
-    context.sites.some((site: Record<string, unknown>) => Object.keys(site).length !== 2)) return new Response(null, { status: 400 })
-  if (/Van 2 broke down/.test(message)) {
+  const { report, options } = JSON.parse(JSON.parse(String(request?.body)).input) as { report: string; options: { type: string; means: string }[] }
+  if (!options.length || options.some(option => Object.keys(option).join() !== 'type,means')) return new Response(null, { status: 400 })
+  if (/wrong turn/.test(report)) {
     await new Promise((_, reject) => request?.signal?.addEventListener('abort', () => reject(request.signal?.reason), { once: true }))
   }
-  if (/reefer|冷藏車/.test(message)) {
-    await new Promise(resolve => setTimeout(resolve, 70))
-    const change = { type: 'breakdown', vanId: 'van-2', siteId: null, minutes: 40, added: null, meals: null, readyIn: null, usableFor: null }
-    return success({ status: 'confirm', change, question: null, approximate: true })
-  }
-  return success({ status: 'clarify', change: null, question: /\p{Script=Han}/u.test(message) ? '是哪一輛車？預計需要多久才能恢復送餐？' : 'Which van is affected, and how long will it be out?', approximate: false })
+  await new Promise(resolve => setTimeout(resolve, 70))
+  return success({ happened: /reefer|冷藏車|nail/.test(report) ? 'breakdown' : 'none' })
 }
 
 function success(value: unknown) {

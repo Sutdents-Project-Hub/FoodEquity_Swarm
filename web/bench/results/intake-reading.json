@@ -1,5 +1,5 @@
 {
-  "reader": "f992560874a719c2",
+  "reader": "569d650d2a5d07db",
   "tuned": {
     "sentences": 465,
     "correct": 464,
@@ -406,7 +406,7 @@
       ]
     },
     "current": {
-      "reader": "f992560874a719c2",
+      "reader": "569d650d2a5d07db",
       "sentencesHash": "2170011799122635",
       "sentences": 64,
       "correct": 57,

@@ -1,0 +1,136 @@
+{
+  "firstDesign": {
+    "date": "2026-12-25",
+    "model": "gpt-6-luna",
+    "commit": "ee508cc",
+    "design": "The model wrote the whole change or a question. Every message went to it.",
+    "sentences": 465,
+    "clearReports": 193,
+    "correctChange": 115,
+    "askedTooMuch": 60,
+    "unusableAnswer": 43,
+    "confirmedAnAsk": 14,
+    "ofThoseWithoutWarning": 9,
+    "usd": 0.06273
+  },
+  "tuned": {
+    "date": "2026-12-25",
+    "model": "gpt-6-luna",
+    "reader": "48b9691017b5bef6",
+    "examples": {
+      "sentences": 15,
+      "rules": {
+        "correct": 5,
+        "askedTooMuch": 10,
+        "wrongAndApplicable": 0
+      },
+      "withModel": {
+        "correct": 15,
+        "askedTooMuch": 0,
+        "wrongAndApplicable": 0,
+        "estimateCard": 0
+      },
+      "calls": 10,
+      "failed": 0,
+      "medianMs": 772,
+      "slowestMs": 1151,
+      "inputTokens": 5165,
+      "outputTokens": 224,
+      "usd": 0.00063,
+      "misses": []
+    },
+    "rulesTuned": {
+      "sentences": 465,
+      "rules": {
+        "correct": 464,
+        "askedTooMuch": 1,
+        "wrongAndApplicable": 0
+      },
+      "withModel": {
+        "correct": 459,
+        "askedTooMuch": 1,
+        "wrongAndApplicable": 0,
+        "estimateCard": 5
+      },
+      "calls": 16,
+      "failed": 0,
+      "medianMs": 1195,
+      "slowestMs": 2589,
+      "inputTokens": 8206,
+      "outputTokens": 521,
+      "usd": 0.00108,
+      "misses": []
+    },
+    "newWords": {
+      "sentences": 100,
+      "rules": {
+        "correct": 58,
+        "askedTooMuch": 42,
+        "wrongAndApplicable": 0
+      },
+      "withModel": {
+        "correct": 83,
+        "askedTooMuch": 17,
+        "wrongAndApplicable": 0,
+        "estimateCard": 0
+      },
+      "calls": 52,
+      "failed": 0,
+      "medianMs": 741,
+      "slowestMs": 1172,
+      "inputTokens": 27275,
+      "outputTokens": 1403,
+      "usd": 0.00343,
+      "misses": []
+    }
+  },
+  "heldOut": {
+    "date": "2026-12-25",
+    "model": "gpt-6-luna",
+    "reader": "48b9691017b5bef6",
+    "rulesHeldOut": {
+      "sentences": 64,
+      "rules": {
+        "correct": 57,
+        "askedTooMuch": 7,
+        "wrongAndApplicable": 0
+      },
+      "withModel": {
+        "correct": 57,
+        "askedTooMuch": 7,
+        "wrongAndApplicable": 0,
+        "estimateCard": 0
+      },
+      "calls": 3,
+      "failed": 0,
+      "medianMs": 1542,
+      "slowestMs": 1552,
+      "inputTokens": 1542,
+      "outputTokens": 110,
+      "usd": 0.00021,
+      "misses": []
+    },
+    "newWordsHeldOut": {
+      "sentences": 104,
+      "rules": {
+        "correct": 63,
+        "askedTooMuch": 41,
+        "wrongAndApplicable": 0
+      },
+      "withModel": {
+        "correct": 84,
+        "askedTooMuch": 20,
+        "wrongAndApplicable": 0,
+        "estimateCard": 0
+      },
+      "calls": 36,
+      "failed": 0,
+      "medianMs": 826,
+      "slowestMs": 2432,
+      "inputTokens": 18851,
+      "outputTokens": 1266,
+      "usd": 0.00252,
+      "misses": []
+    }
+  }
+}

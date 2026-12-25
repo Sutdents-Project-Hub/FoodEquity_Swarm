@@ -19,9 +19,9 @@ export type IntakeResult = z.infer<typeof intakeResultSchema>
 
 /**
  * `choices` are complete changes the coordinator can pick from. Each one still needs confirming.
- * `approximate` says the number in them is an estimate.
+ * `approximate` says something in them is an estimate. `estimate` says it is the number, and that the rules know no other reason to ask.
  */
-export type Reading = IntakeResult & { choices?: Disruption[]; approximate?: true }
+export type Reading = IntakeResult & { choices?: Disruption[]; approximate?: true; estimate?: true }
 
 type Kind = Disruption['type']
 type Pair = [english: string, chinese: string]
@@ -266,24 +266,38 @@ export function parseIntake(message: unknown, rawContext: unknown): Reading {
       const words = unread.join(' ').slice(0, 40)
       return ask([`Could not read “${words}”. Is it right that ${says.is[0]}?`, `「${words}」沒有讀懂。${says.ask[1]}`], [proposal.change], has('rough'))
     }
-    if (has('rough', 'hearsay', 'correction', 'total') || proposal.doubt || unexpected) return ask(says.ask, [proposal.change], has('rough'))
+    if (has('rough', 'hearsay', 'correction', 'total') || proposal.doubt || unexpected) {
+      // "The reefer on the second truck" may be the van or its cooling. That is a question of language, and the card says the number is an estimate.
+      const doubted = has('correction', 'total') || proposal.doubt || kindTags.some(tag => has(tag) && !['vehicle', 'cargo', ...expected[kind]].includes(tag))
+      const counted = kind !== 'breakdown' || 'minutes' in proposal.change
+      return { ...ask(says.ask, [proposal.change], has('rough')), ...(has('rough') && counted && !doubted ? { estimate: true } : {}) }
+    }
     return { status: 'confirm', change: proposal.change }
   }
 }
 const kindTags = [...new Set(Object.values(expected).flat()), 'other', 'elapsed', 'vehicle'] as Tag[]
 
 /**
- * Checks a change a model proposed against the message, with the same reading of numbers, vans and doubts as the rules.
- * The model may understand words the rules do not, but it may not add a van, a site or a number, or skip a doubt.
+ * The complete changes a message can support, at most one of each kind. Every van, site and number comes from the message.
+ * When the reader does not know the words for what happened, more than one kind can fit. A doubt it knows leaves none.
  */
-export function matchesMessage(message: string, change: Disruption, context: IntakeContext) {
+export function supportedChanges(message: string, context: IntakeContext): Disruption[] {
   const facts = examine(message, context)
-  if (facts.has('code', 'correction', 'over', 'denial', 'fewer', 'otherDay', 'past', 'part', 'hypothetical', 'question', 'request', 'planned')) return false
-  if (facts.kinds.some(kind => kind !== change.type)) return false
-  const proposal = propose(change.type, facts, context)
-  const same = (a: Disruption) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(change).sort())
-  return 'change' in proposal && same(proposal.change)
+  if (facts.kinds.length > 1 || facts.has('code', 'correction', 'over', 'denial', 'fewer', 'otherDay', 'past', 'part', 'hypothetical', 'question', 'request', 'planned')) return []
+  return (facts.kinds.length ? facts.kinds : Object.keys(names) as Kind[]).flatMap(kind => {
+    const proposal = propose(kind, facts, context)
+    return 'change' in proposal && disruptionSchema.safeParse(proposal.change).success ? [proposal.change] : []
+  })
 }
+
+/** Whether the message itself states this change. */
+export function matchesMessage(message: string, change: Disruption, context: IntakeContext) {
+  const plain = (item: Disruption) => JSON.stringify(Object.entries(item).sort())
+  return supportedChanges(message, context).some(item => plain(item) === plain(change))
+}
+
+/** The change in plain English, for a model to compare with the message. */
+export const inWords = (change: Disruption, sites: IntakeContext['sites']) => statement(change, sites).is[0]
 
 export function isApproximate(message: string, context: IntakeContext) {
   return examine(message, context).has('rough')

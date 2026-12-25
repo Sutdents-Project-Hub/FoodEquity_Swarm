@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, MessageSquareText, Send } from 'lucide-react'
-import { intakeResultSchema } from '../engine/intake'
 import neighbourhoods from '../data/neighbourhoods.json' with { type: 'json' }
-import { readReport, soundsLike } from '../engine/own-report'
+import { openChanges, readReport, soundsLike } from '../engine/own-report'
 import type { IntakeContext, Reading } from '../engine/intake'
+import { disruptionSchema } from '../engine'
 import type { Disruption, World } from '../engine'
 import { disruptionName, siteName } from './format'
 import type { Words } from './format'
@@ -58,10 +58,14 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
       vans: world.vans.map(({ id }) => ({ id })),
       sites: world.sites.map(({ id, name }) => ({ id, name })),
     }
-    if (!capability) {
-      setRead({ result: readReport(message, context), approximate: false })
+    const rules = { result: readReport(message, context), approximate: false }
+    const open = capability ? openChanges(message, context) : []
+    if (!open.length) {
+      setRead(rules)
       return
     }
+    // Only the site the message may be about leaves the browser, not the whole list.
+    const sites = context.sites.filter(site => open.some(change => 'siteId' in change && change.siteId === site.id))
     const request = new AbortController()
     outstanding.current = request
     setReading(true)
@@ -69,16 +73,19 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
       const response = await fetch('/api/intake', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ message, context }),
+        body: JSON.stringify({ message, context: { ...context, sites } }),
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(13_000)]),
       })
       if (!response.ok) throw new Error('Unable to read the message')
       const body = await response.json()
-      const validated = intakeResultSchema.safeParse(body?.result)
-      if (!validated.success || typeof body?.model !== 'string') throw new Error('Invalid reply')
-      if (outstanding.current === request) setRead({ result: validated.data, model: body.model, approximate: body.approximate === true })
+      const answer = disruptionSchema.nullable().parse(body?.change)
+      // The list made here decides, so nothing a server returns can add a van, a site or a number.
+      const change = open.find(option => option.type === answer?.type)
+      if (typeof body.model !== 'string') throw new Error('Invalid reply')
+      // Without an answer from the model, the rules' own question and its buttons stay the best next step.
+      if (outstanding.current === request) setRead(change ? { result: { status: 'confirm', change }, model: body.model, approximate: body.approximate === true } : rules)
     } catch {
-      if (outstanding.current === request && !request.signal.aborted) setRead({ result: readReport(message, context), approximate: false })
+      if (outstanding.current === request && !request.signal.aborted) setRead(rules)
     } finally {
       if (outstanding.current === request) {
         outstanding.current = null
@@ -164,9 +171,9 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
         store(readerKey, event.currentTarget.checked ? 'openai' : 'rules')
         edit(message)
       }} />{t(`Read with ${modelName(model)} from OpenAI`, `改用 OpenAI 的 ${modelName(model)} 讀取`)}</label>}
-      <p id="intake-disclosure"><small>{capability ? t('Your message and your site names are sent to OpenAI. Please leave out personal information.', '訊息和你的站名會傳送給 OpenAI，請勿填寫個人資料。')
+      <p id="intake-disclosure"><small>{capability ? t('When the built-in rules need help, your message and the site name in it are sent to OpenAI. Please leave out personal information.', '內建規則看不懂時，訊息和其中的站名會傳送給 OpenAI，請勿填寫個人資料。')
         : t('Messages are read in this browser. Nothing is sent.', '訊息只在這個瀏覽器裡讀取，不會送出。')}</small></p>
-    </div> : capability && <p id="intake-disclosure"><small>{t('Reports are sent to OpenAI when read. Please leave out personal information.',
-      '讀取訊息時，文字會傳送給 OpenAI，請勿填寫個人資料。')}</small></p>}
+    </div> : capability && <p id="intake-disclosure"><small>{t('When the built-in rules need help, your message is sent to OpenAI. Please leave out personal information.',
+      '內建規則看不懂時，訊息會傳送給 OpenAI，請勿填寫個人資料。')}</small></p>}
   </section>
 }

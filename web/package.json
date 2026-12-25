@@ -17,7 +17,7 @@
     "experiment": "scripts/experiment",
     "intake:check": "node --import tsx scripts/intake-check.ts",
     "hermes:sync": "scripts/hermes-sync",
-    "model:check": "node --env-file-if-exists=.env.local --input-type=module -e 'import { runModelCheck } from \"./api/intake.ts\"; await runModelCheck()'"
+    "model:check": "node --env-file-if-exists=.env.local --import tsx scripts/model-check.ts"
   },
   "dependencies": {
     "@fontsource/lato": "5.3.1",

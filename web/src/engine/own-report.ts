@@ -1,6 +1,6 @@
 import { amounts, markUp, normalize as readable, shortName } from './intake-numbers.ts'
 import { explain } from './intake-words.ts'
-import { isApproximate, matchesMessage, parseIntake } from './intake.ts'
+import { isApproximate, matchesMessage, parseIntake, supportedChanges } from './intake.ts'
 import type { IntakeContext, Reading } from './intake.ts'
 import { disruptionSchema } from './model.ts'
 import type { Disruption } from './model.ts'
@@ -258,7 +258,7 @@ function readNamed(message: string, context: IntakeContext): Reading {
   return { status: 'clarify', question: `是指「${name}」嗎？`, choices: [second.change] }
 }
 
-/** The server's check of a change a model proposed, for the same names. */
+/** Whether the message states a change, for the same names. */
 export function supportsChange(message: string, change: Disruption, context: IntakeContext) {
   const text = settled(message)
   const { sure, unsure } = belowZero(text)
@@ -268,6 +268,18 @@ export function supportsChange(message: string, change: Disruption, context: Int
   const named = swap(text, known, whole)
   return matchesMessage(named.message, change, named.context)
 }
+
+/**
+ * The changes a model may still choose from, at most one of each kind. Empty when a model cannot improve the reading: the rules
+ * read the message, they know a reason to ask, or they already offer one complete answer to tap.
+ */
+export function openChanges(message: string, context: IntakeContext): Disruption[] {
+  const rules = readReport(message, context)
+  if (rules.status === 'confirm' || rules.choices?.length && !rules.estimate && new Set(rules.choices.map(choice => choice.type)).size === 1) return []
+  const named = swap(settled(message), tellApart(settled(message), context).context, whole)
+  return supportedChanges(named.message, named.context).filter(change => supportsChange(message, change, context))
+}
+
 export function isRough(message: string, context: IntakeContext) {
   const named = swap(message, tellApart(message, context).context, whole)
   return isApproximate(named.message, named.context)
