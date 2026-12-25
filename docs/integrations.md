@@ -4,7 +4,7 @@
 
 | Service | When it is used | What is sent | If it is missing |
 | --- | --- | --- | --- |
-| Language model through `web/api/intake.ts` | A key is set on the server and the built-in rules leave a message open | One message of up to 500 characters as it was typed, and the kinds of change it can mean. No list of sites or vans. On a food bank's own day, only after a person ticks the box. | Rule-based reader |
+| Language model through `web/api/intake.ts` | A key is set on the server and the built-in rules leave a message open | One message of up to 500 characters as it was typed, and sometimes the kinds of change it can mean. No list of sites or vans. On a food bank's own day, only after a person ticks the box. | Rule-based reader |
 | [Hermes Agent](https://github.com/NousResearch/hermes-agent) (MIT) | A developer runs `pnpm hermes:sync` | A saved run, to a local installation only | The in-app board works alone |
 
 Keys stay on the server. The app never sends anything without saying so on the page. Record the model name, date and settings whenever a model result is shown to judges.

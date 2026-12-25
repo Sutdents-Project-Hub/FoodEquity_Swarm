@@ -201,7 +201,9 @@ The in-app board uses five of the [Hermes Agent](https://github.com/NousResearch
 
 ## Optional language model
 
-`GET /api/intake` reports whether the server has enabled the optional OpenAI reader. The built-in rules always read first. The model helps with one kind of report: it names one van or one road, it states one exact time, and the only thing the rules do not understand is what happened, as in "Van 3 ran over a nail, 25 minutes".
+`GET /api/intake` reports whether the server has enabled the optional OpenAI reader. The built-in rules always read first. The model helps in two ways.
+
+**1. Only what happened is unknown.** The report names one van or one road and states one exact time, as in "Van 3 ran over a nail, 25 minutes".
 
 `openChanges` in `own-report.ts` decides that with `intake-open.ts`. Everything around the unknown words must be explained. Doubt, a near miss, a wish, an order, another day, a second event, a part of a site name or a missing time leaves the list empty, and nothing is sent.
 
@@ -211,6 +213,12 @@ The in-app board uses five of the [Hermes Agent](https://github.com/NousResearch
 | Server to OpenAI | The same two, with our instructions |
 | Answer | One kind or "none". There is no field for a number, a name or free text. |
 | On the page | A question with our own reading of the van, the site and the time: "Will Van 3 be out for 25 minutes?" |
+
+**2. The rules have no answer to offer, or guess past words they do not know.** "Dave's truck conked out, he drives number 3" or "a church just dropped off 90 lasagnas". `intake-suggest.ts` then sends the message alone, and the model returns what happened, the van number, the place in the words of the message, the minutes and the count. The browser checks each of them against the message:
+
+- A number that the message does not hold, as digits, words or 中文, is dropped, and the page asks for it with a few answers to tap: "How late will Van 3 be?" 15, 30 or 60 minutes.
+- A place has to be in the message, and it is matched with the list of sites here. The list is never sent.
+- Food that went bad and a choice between two named vans stay with the rules' own question.
 
 **A model's answer is never ready to apply.** No list of doubtful words can be complete, so the answer only leads to a question. Its pick is the first button, and the other possible answer stays beside it. A person taps one, checks the card and applies it. If the model answers "none", gives two answers, adds anything to its answer, fails or takes too long, the question from the rules stays.
 

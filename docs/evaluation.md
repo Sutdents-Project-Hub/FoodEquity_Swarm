@@ -82,6 +82,22 @@ After the rules were frozen, 64 new sentences, half English and half Chinese, we
 
 ### With the optional model
 
+**Casual words.** On the phone people say "truck one is toast". We wrote 56 such messages in English and Chinese, 37 reports and 19 that report nothing, after the wider help was built and tried on twelve other sentences, and read them once with `gpt-6-luna` on 2026-12-25.
+
+| 37 reports, first run | Rules alone | With the model |
+| --- | ---: | ---: |
+| Right answer on the first button | 8 | **35** |
+| Right answer on a later button | 3 | 0 |
+| No answer to tap, so the person has to write more | 24 | 0 |
+| Only wrong answers | 2 | 2 |
+| Wrong change ready to apply | 0 | 0 |
+
+Of the 19 messages without a report, 17 were left alone and two were asked about, the same as with the rules alone. The two misses are a van stuck on a ramp, read as broken down, and a broken tour bus that brought 35 guests, where the model found nothing. A report without a time counts as right when the page asks for exactly that. Half of the answers came within 0.9 seconds, the slowest took 2.3, and the run cost US$0.006. After this run we changed three questions: how long a road stays closed, a report that states two times, and a space in a Chinese sentence. One author wrote the messages, the rules and the instructions, so real ones will be harder.
+
+The held-out reports below, read again in this way, have the right answer on the first button 48 times out of 54, against 18 for the rules alone. The four that only give an estimate are not counted here. The model also asks about 8 more of the messages that report nothing clear, for example "25 minutes or 3 hours".
+
+**Only what happened is unknown.** The rest of this section measures the narrower help on its own, as it was before.
+
 The model never makes a change ready to apply. It turns an open question into a suggestion. So `pnpm model:check` counts where the right change is after one message: ready, on the first button of the question, on a later button, or not offered at all. It ran on 2026-12-25 with `gpt-6-luna` at low reasoning effort. [The result](../web/bench/results/model-reading.json) holds every answer the model gave.
 
 | Sentences | With a right change | Sent to the model | On the first button: rules, with model | Not offered: rules, with model |
