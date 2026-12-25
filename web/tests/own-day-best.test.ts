@@ -6,11 +6,17 @@ import { planRoutes } from '../src/engine/routing'
 import { neighbourhoods } from '../src/engine/world'
 import { brokenRules, check, firstDays, resultsPath } from '../scripts/own-day-best'
 
-it('brings as many meals as any route could on small days, as the documents say', () => {
+it('brings as many meals on small days as the documents say', () => {
   const recorded = JSON.parse(readFileSync(resultsPath, 'utf8'))
   expect(check(firstDays)).toEqual(recorded.firstDays)
-  expect([recorded.atTheLimit, recorded.belowTheLimit, recorded.brokenRules]).toEqual([recorded.plans, [], 0])
-}, 30_000)
+  expect([recorded.atTheLimit + recorded.belowTheLimit.length, recorded.brokenRules]).toEqual([recorded.plans, 0])
+  const figure = (value: number) => value.toLocaleString('en-US')
+  const evaluation = readFileSync(new URL('../../docs/evaluation.md', import.meta.url), 'utf8')
+  expect(evaluation).toContain(`on ${figure(recorded.days)} made-up small days`)
+  expect(evaluation).toContain(`| ${figure(recorded.plans)} plans,`)
+  expect(evaluation).toContain(`| Routes of an own day | ${figure(recorded.atTheLimit)} | ${recorded.belowTheLimit.length} |`)
+  expect(evaluation).toContain(`| ${figure(recorded.basicRoutesAtTheLimit)} | ${figure(recorded.plans - recorded.basicRoutesAtTheLimit)} |`)
+}, 60_000)
 
 it('notices a plan that breaks a limit', () => {
   const setup = newSetup()

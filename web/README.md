@@ -53,7 +53,7 @@ The data build needs Python 3 and curl. It downloads both official Toronto files
 
 The fixed experiment contract is in `bench/parameters.json`. The experiment runs all 18 configurations on the same 200 days. `bench/results/` contains paired confidence intervals, individual days, small exhaustive comparisons and measured timings. To verify deterministic content in a separate directory run `pnpm experiment --output /path/to/a/scratch/directory`. Timing depends on the machine and workload. [Experiment details](bench/README.md)
 
-`node --import tsx scripts/own-day-check.ts` plans 120 made-up own days with the current and the basic routes and writes `bench/results/own-day-check.json` in about a minute. Add a number for more or fewer days. `node --import tsx scripts/own-day-best.ts` does the same for 600 small days against every possible route, in `bench/results/own-day-best.json`.
+`node --import tsx scripts/own-day-check.ts` plans 120 made-up own days with the current and the basic routes and writes `bench/results/own-day-check.json` in about a minute. Add a number for more or fewer days. `node --import tsx scripts/own-day-best.ts` checks 1,200 small days against every possible route and writes `bench/results/own-day-best.json` in about five minutes.
 
 ## Optional integrations
 

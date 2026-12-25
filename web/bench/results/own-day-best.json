@@ -1,20 +1,22 @@
 {
-  "days": 600,
-  "plans": 3600,
+  "days": 1200,
+  "daysWithoutRoute": 192,
+  "plans": 7200,
   "brokenRules": 0,
-  "atTheLimit": 3600,
+  "atTheLimit": 7200,
   "belowTheLimit": [],
-  "meals": 158898,
-  "daysShortOfSomething": 588,
-  "basicRoutesAtTheLimit": 2951,
+  "meals": 657372,
+  "daysShortOfSomething": 1108,
+  "basicRoutesAtTheLimit": 4468,
   "firstDays": {
     "days": 20,
+    "daysWithoutRoute": 1,
     "plans": 120,
     "brokenRules": 0,
     "atTheLimit": 120,
     "belowTheLimit": [],
-    "meals": 5046,
-    "daysShortOfSomething": 20,
+    "meals": 9120,
+    "daysShortOfSomething": 18,
     "basicRoutesAtTheLimit": 90
   }
 }
