@@ -450,12 +450,31 @@ describe('one-sentence reports about own sites', () => {
 
     it.each(['20 more people at Annex, sorry, -5', '-5 more people at Annex', '20 more people at Annex, no wait, minus five', '20 more people at Annex, sorry, 0',
       '東站多了20人，不對，-10人', '東站多了－10人', '東站多了負十人', '東站多了20人，不對，0人', 'Van 2 is late 20 minutes sorry 0', '2 號車會晚20分鐘，更正，0分鐘',
+      // The minus can stand apart from its number, after a colon, or as another kind of dash.
+      '- 5 more people at Annex', '東站多了20人，更正：-10人', '東站多了20人，更正： － 10 人', 'Annex: -5 more people', 'Annex has – 5 more people', '東站：-5人', '東站多了 - 5 人',
+      'Negative 5 more people at Annex', '- 20 minutes late, van 2', 'Van 2 is late: - 2 hours', '2 號車延誤：-20 分鐘', '- 30 meals donated, ready now, usable for 60 minutes',
     ])('never turns a negative number or zero into a change: %s', message => expect(amounts(message)).toEqual([]))
 
     it('keeps the choices when the minus belongs to something else', () => {
       expect(amounts('minus 5 outside, van 2 is stuck, 20 minutes')).toEqual([20, 20])
       expect(amounts('Van 2 is late 20-30 minutes')).toEqual([20, 30])
       expect(amounts('20 more at Annex - sorry - 30')).toEqual([30, 20])
+    })
+
+    it.each([
+      ['Van 2 is late 20 - 30 minutes', [20, 30]], ['Van 2 is late 20 – 30 minutes', [20, 30]], ['Van 2 is late 20 minutes - 30 minutes', [20, 30]], ['2 號車晚 20 - 30 分鐘', [20, 30]],
+      ['東站多了 20-30 人', [20, 30]], ['東站多了二十-三十人', [20, 30]],
+      // A dash between two parts of a sentence is most likely not a minus. The question says which way it goes.
+      ['Annex - 20 more people', [20]], ['東站 - 20 人', [20]],
+    ])('does not take a range or a dividing dash for a minus: %s', (message, expected) => expect(amounts(message)).toEqual(expected))
+
+    it.each([['Van 2 is late - 20 minutes', 20], ['Van 2 - 20 minutes late', 20], ['van-2 is 20 minutes late', 20], ['- Van 2 is 20 minutes late', 20], ['- 2 號車晚 20 分鐘', 20]])(
+      'reads a dash that has nothing to do with the number: %s', (message, minutes) => expect(readReport(message, own)).toEqual({ status: 'confirm', change: { type: 'delay', vanId: 'van-2', minutes } }))
+
+    it('refuses a number with a minus from a model as well', () => {
+      const more = { type: 'surge', siteId: 'place-2', added: 5 } as const
+      expect(supportsChange('5 more people at Annex', more, own)).toBe(true)
+      for (const message of ['- 5 more people at Annex', 'Annex: -5 more people', 'Annex - 5 more people']) expect(supportsChange(message, more, own), message).toBe(false)
     })
 
     it('keeps the question when something else is corrected, and does not ask without a correction', () => {

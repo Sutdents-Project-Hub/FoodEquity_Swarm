@@ -192,7 +192,7 @@ The in-app board uses five of the [Hermes Agent](https://github.com/NousResearch
 - A tow truck's arrival is not a repair time, a head count is not an increase, and "expires in 30 minutes" counts from now while the plan counts from pickup.
 - A breakdown without a repair time is read as out for the rest of the day. The card says so before anyone applies it.
 
-`own-report.ts` wraps these rules for site names of any kind. A name typed exactly as a site has it means that site. When two names differ only in simplified and traditional characters, capitals or spacing and the message fits neither exactly, it asks which one and shows the neighbourhood beside each. A report that corrects its own number offers both numbers, the latest one first. When only the first one can be read, it asks again without offering the number that was taken back.
+`own-report.ts` wraps these rules for site names of any kind. A name typed exactly as a site has it means that site. When two names differ only in simplified and traditional characters, capitals or spacing and the message fits neither exactly, it asks which one and shows the neighbourhood beside each. A report that corrects its own number offers both numbers, the latest one first. When only the first one can be read, it asks again without offering the number that was taken back. A number with a minus in front, also one after a colon or apart from its number, always leads to a question, and so does a number of guests after a dash that may be one. A range such as 20-30 is no minus.
 
 [Evaluation](evaluation.md#reading-a-one-sentence-report) records how often it reads correctly.
 

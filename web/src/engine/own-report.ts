@@ -83,6 +83,7 @@ function tellApart(message: string, context: IntakeContext) {
   return { twins, context: aside.size ? { ...context, sites: context.sites.filter(site => !aside.has(site)) } : context }
 }
 
+const changesOf = (reading: Reading) => reading.status === 'confirm' ? [reading.change] : reading.choices ?? []
 const placeOf = (change: Disruption) => 'vanId' in change ? change.vanId : 'siteId' in change ? change.siteId : ''
 const amountOf = (change: Disruption) => 'added' in change ? change.added : 'minutes' in change ? change.minutes : undefined
 
@@ -126,18 +127,54 @@ function corrected(message: string, context: IntakeContext, reading: Reading): R
   ] }
 }
 
-/** "-5", "minus 5" and 負五. The reader finds the number and leaves the sign out. */
-const negative = /(?:(?<![\p{L}\p{N}])minus|負|(?<=(?![〇零一二兩三四五六七八九十百])\p{Script=Han})-)\s*(\d[\d,]*|[〇零一二兩三四五六七八九十百]+|[a-z]+(?:-[a-z]+)?)/gu
+const sign = /(?<![\p{L}\p{N}])(?:minus|negative)(?![\p{L}\p{N}])|[負減]|[-−–—]+/gu
+/** "20-30", "20 people - 30 people": the number after the dash ends a range. The number of a van or a site does not start one. */
+const range = /(?<!(?:vans?|trucks?|vehicles?|reefers?|sites?|stops?|站點?|車|#|第)\s*)(?<![\d.,])(?:\d[\d.,]*|[〇零一二兩三四五六七八九十百千]+)\s*(?:(?:more|extra)\s+)?(?:(?:people|persons?|guests?|requests?|visitors?|clients?|meals?|minutes?|mins?|hours?|hrs?|[mh])(?:\s+more)?|[個位名]?人|[位名份分]|分鐘|個?小時)?$/u
+/** A dash after one of these is a minus: "late by - 20", 多了 - 5. After any other word it may only divide the sentence. */
+const leading = /(?:(?<![\p{L}])(?:by|of|is|are|was|were|be|has|have|had|got|about|only)|[了是為有加增約晚慢遲])$/u
 
-/** Offers only changes that can be applied, and none when a sign was left out. */
-function usable(message: string, reading: Reading): Reading {
-  if (reading.status === 'confirm' || !reading.choices) return reading
-  const below = [...readable(message).matchAll(negative)].flatMap(([, number]) => amounts(number))
-  if (reading.choices.every(choice => disruptionSchema.safeParse(choice).success && !below.includes(amountOf(choice) ?? NaN))) return reading
-  const people = reading.choices.some(({ type }) => type === 'surge')
-  return { status: 'clarify', question: han.test(message)
-    ? people ? '只能回報比預定多出來的人數，最少 1 人。到底多了幾人？' : '時間最少要 1 分鐘，最多 480 分鐘。到底是幾分鐘？'
-    : people ? 'Only extra guests can be reported, and at least 1. How many are there?' : 'It has to be from 1 to 480 minutes. How many minutes is it?' }
+/** Numbers with a minus in front. The reader finds the number and leaves the sign out. `unsure` ones follow a dash that may divide the sentence. */
+function belowZero(message: string) {
+  const text = readable(message)
+  const found = { sure: [] as number[], unsure: [] as number[] }
+  for (const { 0: mark, index } of text.matchAll(sign)) {
+    const [before, after] = [text.slice(0, index), text.slice(index + mark.length)]
+    const end = before.trimEnd()
+    const { text: marked, items } = markUp(after, [])
+    const values = /^[TPM]/u.test(marked) ? items[0].values : /^[VSCD]/u.test(marked) ? []
+      : amounts(/^\s*(\d[\d,]*|[〇零一二兩三四五六七八九十百]+|[a-z]+(?:-[a-z]+)?)/u.exec(after)?.[1])
+    const dash = /^[-−–—]/u.test(mark)
+    if (dash && (range.test(end) || /(?:van|truck|vehicle|reefer|site|stop)$/u.test(before))) continue
+    const joined = han.test(end.at(-1) ?? '') && end === before && !/^\s/u.test(after)
+    const divides = dash && !joined && /[\p{L}\p{N})]$/u.test(end) && !leading.test(end)
+    found[divides ? 'unsure' : 'sure'].push(...values)
+  }
+  return found
+}
+const numbersOf = (change: Disruption) => change.type === 'donation' ? [change.meals, change.readyIn, change.usableFor] : [amountOf(change) ?? NaN]
+
+/** Offers only changes that can be applied, and none when a minus was left out. */
+function usable(message: string, context: IntakeContext, reading: Reading): Reading {
+  const changes = changesOf(reading)
+  if (!changes.length) return reading
+  const { sure, unsure } = belowZero(message)
+  const chinese = han.test(message)
+  const minus = changes.some(change => numbersOf(change).some(value => sure.includes(value)))
+  if (minus || !changes.every(change => disruptionSchema.safeParse(change).success)) {
+    const kinds = new Set(changes.map(({ type }) => type))
+    const [why, ask] = chinese
+      ? ['數字前面有負號。', kinds.has('surge') ? '只能回報比預定多出來的人數，最少 1 人。到底多了幾人？' : kinds.has('donation') ? '到底有幾份餐，可以放多久？' : '時間最少要 1 分鐘，最多 480 分鐘。到底是幾分鐘？']
+      : ['There is a minus in front of a number. ', kinds.has('surge') ? 'Only extra guests can be reported, and at least 1. How many are there?'
+        : kinds.has('donation') ? 'How many meals are there, and how long do they keep?' : 'It has to be from 1 to 480 minutes. How many minutes is it?']
+    return { status: 'clarify', question: `${minus ? why : ''}${ask}` }
+  }
+  // "North Hall - 5 more people" is most likely 5 more, and worth a question.
+  if (reading.status === 'confirm' && reading.change.type === 'surge' && unsure.includes(reading.change.added)) {
+    const { siteId, added } = reading.change
+    const place = shortName(context.sites.find(({ id }) => id === siteId)!.name)
+    return { status: 'clarify', question: chinese ? `${place} 比預定多了 ${added} 人，對嗎？` : `Are there ${added} more guests than planned at ${place}?`, choices: [reading.change] }
+  }
+  return reading
 }
 
 /** 等等 on its own takes something back, like "wait". The reader knows 不對. */
@@ -147,13 +184,13 @@ const settled = (message: string) => message.replace(hold, '不對')
 /** `parseIntake` for a list with any site names. Names it can already find are read exactly as before. */
 export function readReport(message: string, context: IntakeContext) {
   const text = settled(message)
-  return usable(text, readTwins(text, context))
+  return usable(text, context, readTwins(text, context))
 }
 
 function readTwins(message: string, context: IntakeContext): Reading {
   const { twins, context: known } = tellApart(message, context)
   const reading = readNamed(message, known)
-  const changes = reading.status === 'confirm' ? [reading.change] : reading.choices ?? []
+  const changes = changesOf(reading)
   if (!changes.some(change => twins.has(placeOf(change)))) return reading
   const chinese = han.test(message)
   const rough = reading.status === 'clarify' && reading.approximate ? { approximate: true as const } : {}
@@ -187,6 +224,8 @@ function readNamed(message: string, context: IntakeContext): Reading {
 /** The server's check of a change a model proposed, for the same names. */
 export function supportsChange(message: string, change: Disruption, context: IntakeContext) {
   const text = settled(message)
+  const { sure, unsure } = belowZero(text)
+  if (numbersOf(change).some(value => sure.includes(value) || change.type === 'surge' && unsure.includes(value))) return false
   const { twins, context: known } = tellApart(text, context)
   if ('siteId' in change && twins.has(change.siteId)) return false
   const named = swap(text, known, whole)
