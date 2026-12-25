@@ -100,14 +100,14 @@ function numbersIn(message: string, context: IntakeContext, people: boolean) {
 }
 
 /**
- * "20 more, sorry, 30" gives the old number and the new one. The question offers both, and neither when only the old one is there.
- * The reader itself belongs to the recorded reading check, so this works on its answer.
+ * "20 more, sorry, 30" gives the old number and the new one. The question offers both, the latest one first, and neither when
+ * only the old one is there. The reader itself belongs to the recorded reading check, so this works on its answer.
  */
 function corrected(message: string, context: IntakeContext, reading: Reading): Reading {
   if (reading.status === 'confirm' || !reading.choices || reading.choices[0].type === 'donation') return reading
   const [first] = reading.choices
   const numbers = numbersIn(message, context, first.type === 'surge')
-  const values = [...new Set(numbers?.map(({ value }) => value))]
+  const values = [...new Set([...numbers?.filter(({ after }) => after).reverse() ?? [], ...numbers?.filter(({ after }) => !after) ?? []].map(({ value }) => value))]
   const offered = reading.choices.map(amountOf).filter(amount => amount !== undefined)
   if (!numbers || !offered.length) return reading
   const [ask, choose] = han.test(message)
@@ -117,7 +117,8 @@ function corrected(message: string, context: IntakeContext, reading: Reading): R
   const same = reading.choices.every(choice => choice.type === first.type && placeOf(choice) === placeOf(first))
   // What was taken back may be the site, the van or how long a repair takes. That question is already asked.
   if (same && offered.length === reading.choices.length && numbers.length && numbers.every(({ after }) => !after)) return { status: 'clarify', question: ask(values.join(', ')) }
-  if (values.every(value => offered.includes(value))) return reading
+  const rank = (choice: Disruption) => { const at = values.indexOf(amountOf(choice) ?? NaN); return at < 0 ? values.length : at }
+  if (values.every(value => offered.includes(value))) return same ? { ...reading, choices: reading.choices.toSorted((a, b) => rank(a) - rank(b)) } : reading
   if (!same || values.length > 4) return { status: 'clarify', question: same ? choose : reading.question }
   return { ...reading, question: choose, choices: [
     ...values.map(value => ({ ...first, [first.type === 'surge' ? 'added' : 'minutes']: value }) as Disruption),
@@ -139,8 +140,15 @@ function usable(message: string, reading: Reading): Reading {
     : people ? 'Only extra guests can be reported, and at least 1. How many are there?' : 'It has to be from 1 to 480 minutes. How many minutes is it?' }
 }
 
+/** 等等 on its own takes something back, like "wait". The reader knows 不對. */
+const hold = /(?<=^|[,，。.;；、!！…\s])(?:等等|等一下|等下|慢著|慢着)(?=\s*(?:[,，。.;；、!！…]|是|應該|应该|$))/gu
+const settled = (message: string) => message.replace(hold, '不對')
+
 /** `parseIntake` for a list with any site names. Names it can already find are read exactly as before. */
-export const readReport = (message: string, context: IntakeContext) => usable(message, readTwins(message, context))
+export function readReport(message: string, context: IntakeContext) {
+  const text = settled(message)
+  return usable(text, readTwins(text, context))
+}
 
 function readTwins(message: string, context: IntakeContext): Reading {
   const { twins, context: known } = tellApart(message, context)
@@ -178,9 +186,10 @@ function readNamed(message: string, context: IntakeContext): Reading {
 
 /** The server's check of a change a model proposed, for the same names. */
 export function supportsChange(message: string, change: Disruption, context: IntakeContext) {
-  const { twins, context: known } = tellApart(message, context)
+  const text = settled(message)
+  const { twins, context: known } = tellApart(text, context)
   if ('siteId' in change && twins.has(change.siteId)) return false
-  const named = swap(message, known, whole)
+  const named = swap(text, known, whole)
   return matchesMessage(named.message, change, named.context)
 }
 export function isRough(message: string, context: IntakeContext) {

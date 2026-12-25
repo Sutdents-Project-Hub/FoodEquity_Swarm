@@ -428,17 +428,22 @@ describe('one-sentence reports about own sites', () => {
     }
 
     it.each([
-      ['東站多了20人，不對，30人', [20, 30]],
-      ['東站多了20人，不對，是30', [20, 30]],
-      ['東站多了二十人，說錯了，三十', [20, 30]],
-      ['20 more people at Annex, sorry, 30', [20, 30]],
-      ['Annex has 20 more people, I mean 30 more, actually 35', [20, 30, 35]],
-      ['2 號車會晚20分鐘，不對，30', [20, 30]],
-      ['Van 2 broke down, 40 minutes, correction, 60 minutes', [40, 60, undefined]],
-      ['Road to Annex closed for 30 minutes, sorry, 45', [30, 45]],
-    ])('offers the old and the new number: %s', (message, expected) => expect(amounts(message)).toEqual(expected))
+      ['東站多了20人，不對，30人', [30, 20]],
+      ['東站多了20人，不對，是30', [30, 20]],
+      ['東站多了二十人，說錯了，三十', [30, 20]],
+      ['20 more people at Annex, sorry, 30', [30, 20]],
+      ['Annex has 20 more people, I mean 30 more, actually 35', [35, 30, 20]],
+      ['2 號車會晚20分鐘，不對，30', [30, 20]],
+      ['Van 2 broke down, 40 minutes, correction, 60 minutes', [60, 40, undefined]],
+      ['Road to Annex closed for 30 minutes, sorry, 45', [45, 30]],
+      ['東站多了20人，等等，是30人', [30, 20]],
+      ['東站多了20人，等一下，30人', [30, 20]],
+      ['20 more people at Annex, wait, 30', [30, 20]],
+      ['20 more people at Annex, wait, 30 more people', [30, 20]],
+      ['2 號車會晚20分鐘，等等，是30分鐘', [30, 20]],
+    ])('offers the new number and then the old one: %s', (message, expected) => expect(amounts(message)).toEqual(expected))
 
-    it.each(['東站多了20人，不對', '20 more people at Annex, scratch that', '2 號車會晚20分鐘，說錯了'])('asks again when the only number is taken back: %s', message => {
+    it.each(['東站多了20人，不對', '東站多了20人，等等', '20 more people at Annex, scratch that', '2 號車會晚20分鐘，說錯了'])('asks again when the only number is taken back: %s', message => {
       expect(amounts(message)).toEqual([])
       expect(readReport(message, own)).toMatchObject({ question: expect.stringContaining('20') })
     })
@@ -450,7 +455,7 @@ describe('one-sentence reports about own sites', () => {
     it('keeps the choices when the minus belongs to something else', () => {
       expect(amounts('minus 5 outside, van 2 is stuck, 20 minutes')).toEqual([20, 20])
       expect(amounts('Van 2 is late 20-30 minutes')).toEqual([20, 30])
-      expect(amounts('20 more at Annex - sorry - 30')).toEqual([20, 30])
+      expect(amounts('20 more at Annex - sorry - 30')).toEqual([30, 20])
     })
 
     it('keeps the question when something else is corrected, and does not ask without a correction', () => {
