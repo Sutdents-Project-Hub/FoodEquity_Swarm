@@ -179,8 +179,40 @@ export function comparePolicies(state: DayState, routing = state.options.routing
   })
 }
 
+/**
+ * Approved trips that cannot load what they were going to, because another van still has it. That van has not confirmed all
+ * its drops, so it is not on its way back. Trips are looked at in the order they load.
+ */
+export function lacking(state: DayState): Trip[] {
+  const { approved, snapshot } = state
+  if (!approved) return []
+  const { world, underway, homeward, receipts, holds } = snapshot
+  const earlier = [...homeward, ...approved.plan.trips.filter(trip => underway.some(sameTrip(trip)))]
+  const planned = approved.plan.trips.filter(trip => !earlier.includes(trip)).sort((a, b) => a.loadAt - b.loadAt)
+  const given = receipts.filter(receipt => receipt.taskId === approved.taskId)
+  const count = (cargo: { batchId: string; meals: number }[], batchId: string) => cargo.reduce((sum, item) => sum + (item.batchId === batchId ? item.meals : 0), 0)
+  return planned.filter(trip => {
+    const short = trip.stops.flatMap(stop => stop.portions).some(({ batchId }, _, load) => {
+      const taken = earlier.reduce((sum, other) => {
+        const out = other.returnAt > trip.loadAt || pendingOn(state, other).length > 0
+        const spare = underway.some(sameTrip(other)) || homeward.includes(other) ? holds.filter(({ vanId }) => vanId === other.vanId) : []
+        return sum + count(out ? [...spare, ...other.stops.flatMap(stop => stop.portions)]
+          : given.flatMap(receipt => other.stops.some(stop => stop.id === receipt.stopId) ? receipt.portions : []), batchId)
+      }, count(receipts.flatMap(receipt => given.includes(receipt) ? [] : receipt.portions), batchId))
+      return count(load, batchId) > world.stock.find(batch => batch.id === batchId)!.meals - taken
+    })
+    if (!short) earlier.push(trip)
+    return short
+  })
+}
+
 /** The trips that vans are making: those of the approved plan or, while it is suspended, the ones that had already left. */
-const onRoad = ({ approved, snapshot }: DayState) => [...snapshot.homeward, ...approved?.plan.trips ?? snapshot.underway]
+function onRoad(state: DayState) {
+  const { approved, snapshot } = state
+  const waiting = lacking(state)
+  // A van that waits for its meals stays at the depot.
+  return [...snapshot.homeward, ...approved?.plan.trips.map(trip => waiting.includes(trip) ? { ...trip, legs: [] } : trip) ?? snapshot.underway]
+}
 /** The stops of a trip that nobody confirmed yet. */
 const pendingOn = ({ approved, snapshot }: DayState, trip: Trip) => trip.stops.filter(stop =>
   !snapshot.receipts.some(receipt => receipt.taskId === approved?.taskId && receipt.stopId === stop.id))
@@ -240,8 +272,9 @@ export function roadOf(state: DayState, late?: Receipt): Omit<Road, 'effects'> {
   const { world, underway, homeward } = snapshot
   const receipts = late ? [...snapshot.receipts, late] : snapshot.receipts
   const pending = (trip: Trip): Trip => ({ ...trip, stops: pendingOn(state, trip).filter(stop => stop.id !== late?.stopId) })
+  const waiting = lacking(state)
   const [left, planned] = approved
-    ? [true, false].map(gone => approved.plan.trips.filter(trip => trip.depart <= clockOf(state, trip.vanId) === gone))
+    ? [true, false].map(gone => approved.plan.trips.filter(trip => (trip.depart <= clockOf(state, trip.vanId) && !waiting.includes(trip)) === gone))
     : [underway, snapshot.planned?.trips ?? []]
   const out = [...homeward, ...left].filter(trip => trip.returnAt > clockOf(state, trip.vanId))
   const spare: Cargo[] = snapshot.holds.filter(({ vanId }) => out.some(trip => trip.vanId === vanId && [...underway, ...homeward].some(sameTrip(trip))))
@@ -330,10 +363,12 @@ export function nextStop(state: DayState, vanId: string): Stop | undefined {
   return state.approved?.plan.trips.flatMap(trip => trip.vanId === vanId ? pendingOn(state, trip) : []).at(0)
 }
 
-export type Handover = { portions: Portion[]; blocked?: 'day' | 'site' | 'shift' | 'expiry' }
+/** `order` waits for the drops of the van that brings these meals back. With `load` that van is too late, and a new plan is needed. */
+export type Handover = { portions: Portion[]; blocked?: 'day' | 'site' | 'shift' | 'expiry' | 'order' | 'load' }
 
 /** The meals a driver can still hand over at a stop, and what stands in the way when there are none. */
-export function handover({ world }: Snapshot, vanId: string, stop: Stop): Handover {
+export function handover(state: DayState, vanId: string, stop: Stop): Handover {
+  const { world } = state.snapshot
   const at = Math.max(world.now, stop.arrive)
   const site = world.sites.find(site => site.id === stop.siteId)!
   const van = world.vans.find(van => van.id === vanId)!
@@ -341,6 +376,8 @@ export function handover({ world }: Snapshot, vanId: string, stop: Stop): Handov
   if (world.now >= dayEnd(world)) return { portions: [], blocked: 'day' }
   if (at > site.open[1]) return { portions: [], blocked: 'site' }
   if (at + back > van.shift[1]) return { portions: [], blocked: 'shift' }
+  const waiting = lacking(state).find(trip => trip.stops.some(({ id }) => id === stop.id))
+  if (waiting) return { portions: [], blocked: world.now < waiting.loadAt ? 'order' : 'load' }
   const portions = stop.portions.filter(portion => world.stock.some(batch => batch.id === portion.batchId && batch.useBy >= at))
   // A driver can still confirm zero meals and move on.
   return portions.length ? { portions } : { portions, blocked: 'expiry' }
@@ -425,9 +462,10 @@ export function dispatch(state: DayState, input: unknown): DayState {
         return invalid(copy, emit, 'Only the next stop on an approved trip can be confirmed.')
       }
       const site = world.sites.find(site => site.id === stop.siteId)!
-      const { portions: available, blocked } = handover(snapshot, command.vanId, stop)
+      const { portions: available, blocked } = handover(copy, command.vanId, stop)
       if (world.now < stop.arrive || (blocked && blocked !== 'expiry')) {
-        return invalid(copy, emit, 'Delivery confirmation is outside the arrival, site, or driver window.')
+        return invalid(copy, emit, blocked === 'load' || blocked === 'order' ? 'These meals are still on another van, which has drops to confirm.'
+          : 'Delivery confirmation is outside the arrival, site, or driver window.')
       }
       if (command.meals > available.reduce((sum, portion) => sum + portion.meals, 0)) {
         return invalid(copy, emit, 'The confirmation exceeds the reserved, unexpired meals.')

@@ -96,7 +96,7 @@ export function forecastDay({ day, previous, struck }: Timeline): Forecast {
   const handovers = Object.fromEntries(day.snapshot.world.vans.flatMap(van => {
     const stop = nextStop(day, van.id)
     if (!stop) return []
-    const { portions, blocked } = handover(day.snapshot, van.id, stop)
+    const { portions, blocked } = handover(day, van.id, stop)
     return [[van.id, { meals: portions.reduce((sum, portion) => sum + portion.meals, 0), portions, blocked }]]
   }))
   const status = { stage, blocked: obstacle(day), handovers }
@@ -137,17 +137,20 @@ function settle(plan: Plan, snapshot: Snapshot, trips: Trip[], causes: Map<strin
  * Trips keep their whole route and list only the stops still to confirm. A van that has arrived but not confirmed
  * counts as on schedule while the drop can still be confirmed. After that its remaining stops need a new plan.
  */
-function standing({ approved, snapshot }: DayState): Plan {
+function standing(day: DayState): Plan {
+  const { approved, snapshot } = day
   const { plan, taskId } = approved!
   const confirmed = new Set(snapshot.receipts.filter(receipt => receipt.taskId === taskId).map(receipt => receipt.stopId))
   const causes = new Map<string, Unmet['code']>()
   const held = new Set<string>()
   const trips = plan.trips.map(trip => ({ ...trip, stops: trip.stops.flatMap(stop => {
     if (confirmed.has(stop.id)) return []
-    const { portions, blocked } = handover(snapshot, trip.vanId, stop)
+    const { portions, blocked } = handover(day, trip.vanId, stop)
+    // The van that has these meals can still confirm its drops in time.
+    if (blocked === 'order') return [stop]
     if (blocked && blocked !== 'expiry') held.add(trip.vanId)
     if (held.has(trip.vanId)) {
-      causes.set(stop.siteId, 'unconfirmed')
+      causes.set(stop.siteId, blocked === 'load' ? 'stock-timing' : 'unconfirmed')
       return []
     }
     if (portions.length < stop.portions.length) causes.set(stop.siteId, 'expiry')

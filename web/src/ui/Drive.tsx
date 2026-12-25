@@ -29,11 +29,13 @@ export default function Drive({ state, forecast, vanId, w, busy, chooseVan, goRe
   const { meals: usable = 0, portions, blocked } = forecast.handovers[vanId] ?? {}
   const closed = forecast.stage === 'closed'
   const held = isHeld(forecast.handovers[vanId])
-  const reserved = held || closed ? planned : usable
+  // Another van brings these meals back, and has drops to confirm first.
+  const waits = blocked === 'order'
+  const reserved = held || closed || waits ? planned : usable
   // With one batch on board there is nothing to mix up.
   const trip = itinerary?.trips.find(trip => trip.stops.some(item => item === stop))
   const mixed = !!trip && batches(aboard(state.snapshot, trip).load).length > 1
-  const unload = stop && mixed ? batches([{ portions: held || closed ? stop.portions : portions ?? [] }]) : []
+  const unload = stop && mixed ? batches([{ portions: held || closed || waits ? stop.portions : portions ?? [] }]) : []
   const perBox = reserved > 60 * mealsPerBox ? mealsPerBox * 10 : mealsPerBox
   const [edit, setEdit] = useState<{ key: string; value: string }>()
   const options = world.vans.filter(item => nextStop(state, item.id) && !isHeld(forecast.handovers[item.id]))
@@ -44,6 +46,8 @@ export default function Drive({ state, forecast, vanId, w, busy, chooseVan, goRe
     : blocked === 'site' ? t(`This site closed at ${time(site.open[1])}, so the drop can no longer be confirmed.`, `這一站 ${time(site.open[1])} 已關閉，不能再登記送達。`)
     : blocked === 'shift' ? t('The driver could not get back before the shift ends, so the drop can no longer be confirmed.', '司機來不及在下班前回倉，這一站不能再登記送達。')
     : blocked === 'expiry' ? t('These meals are past their use-by time. Confirm 0 to move on.', '這批餐點已超過保存期限，請登記 0 份再前往下一站。')
+    : waits ? t('Another van brings these meals back to the depot. Confirm its drops first.', '這批餐點由另一輛車帶回倉庫，請先登記那輛車的站點。')
+    : blocked === 'load' ? t('These meals were not back at the depot in time to load, so this drop needs a new plan.', '裝車時這批餐點還沒回到倉庫，這一站要重新規劃。')
     : world.now > stop.arrive ? t('This drop is late. Confirming it means planning the remaining stops again.', '這一站晚了。登記後，其餘站點要重新規劃。')
     : world.now < stop.arrive ? world.own ? t('Confirm after the handover. The day’s clock then moves to this arrival time.', '交餐後再登記，今天的時間會跟著走到這個抵達時刻。')
       : t('Confirming advances the simulation to arrival.', '確認後，模擬時間會快轉到抵達時刻。') : undefined
@@ -71,9 +75,9 @@ export default function Drive({ state, forecast, vanId, w, busy, chooseVan, goRe
             deliver(vanId, stop, Number(value))
           }}><label>{t('Meals delivered', '實際送達份數')}
             <input type="number" min="0" max={reserved} required value={value}
-              disabled={closed || held} onChange={event => setEdit({ key: task, value: event.currentTarget.value })} />
+              disabled={closed || held || waits} onChange={event => setEdit({ key: task, value: event.currentTarget.value })} />
           </label>
-            <button type="submit" className="primary" disabled={busy || closed || held} aria-describedby={note ? 'drop-note' : undefined}><Check size={19} />{t('Delivered', '確認送達')}</button>
+            <button type="submit" className="primary" disabled={busy || closed || held || waits} aria-describedby={note ? 'drop-note' : undefined}><Check size={19} />{t('Delivered', '確認送達')}</button>
           </form>
           {note && <p id="drop-note" className={closed || held ? 'arrival-note drop-closed' : 'arrival-note'}>{note}</p>}
           {closed ? <button type="button" className="subtle drop-next" onClick={goToday}>{t('Back to Today', '回到今天')} <ArrowRight size={18} /></button>

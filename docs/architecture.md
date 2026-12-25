@@ -137,6 +137,8 @@ A trip that has left the depot stays with its van. A new plan keeps its remainin
 
 Every van that is out has one trip, which ends when it is back at the depot. All that is on board and not dropped off is at the depot from that minute, and no other van can load it before. A van without a stop left still has to come home, so the last stop and the road back are part of the cost of every new plan, and its next load starts after that. `carryOn` works this out once, for the new plan and for the forecast of keeping the old one, which also loads only food that is at the depot by then. Review works out the return times again and rejects a load that comes too early.
 
+A trip whose meals are still on another van has not left, whatever the clock says. This happens when nobody confirmed the drops of the van that brings them back. The Drive screen then asks for those drops first and accepts none for the waiting trip. When the loading time has passed, the trip needs a new plan, which loads it once the other van is back.
+
 - **Never fewer meals than before.** The approved trips that have not left, including one that is being loaded, stay a candidate. When the search under the same rule finds fewer meals than they bring, they are proposed again. A setback of the van itself or a lower spending limit can still cost meals.
 - **Sharing goes on, it does not start over.** The rule counts what each site already received today and what is on its way, so a site that was served early does not get a second equal share first.
 - **A drop nobody confirmed has not been made**, as far as the app knows. The van can leave that site at the time of the report at the earliest. **Report something else** says so and suggests confirming finished drops first.

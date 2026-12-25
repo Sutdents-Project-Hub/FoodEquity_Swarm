@@ -190,6 +190,42 @@ describe('what is on board, and the way home', () => {
       expect(reviewPlan(early, plan).issues.map(issue => issue.code)).toEqual(expect.arrayContaining(['return', 'availability', ...given < 100 ? ['cargo'] : []]))
     }
   })
+
+  describe('that another van was going to load', () => {
+    // Van 1 hands over 20 of 100 meals at B and still has to go to A. Van 2 is to take the other 80 to C.
+    const start = () => approve(run(hand(approve(food(['A,Annex,100,08:00,09:00,0', 'B,Annex,100,08:00,08:25,0', 'C,Annex,0,08:00,10:00,0'],
+      [{ capacity: 200, back: 530 }, { capacity: 200, out: 520 }], [{ meals: 200 }])), 'van-1', 20), { type: 'disrupt', change: { type: 'surge', siteId: 'place-3', added: 80 } }))
+    const blocked = (day: DayState) => forecastDay({ day }).handovers['van-2'].blocked
+
+    it('stays on the first van until its drops are confirmed', () => {
+      const day = start()
+      expect(day.approved!.plan.trips.map(({ vanId, loadAt, stops }) => [vanId, loadAt, stops[0].siteId, stops[0].arrive])).toEqual([['van-1', 480, 'place-1', 506], ['van-2', 527, 'place-3', 543]])
+      expect(blocked(day)).toBe('order')
+      expect(forecastDay({ day }).current!.metrics.onTime).toBe(200)
+
+      const waited = run(day, { type: 'advance', minutes: 543 - 496 })
+      const { receipts, holds, underway, homeward, planned } = snapshotAtCurrentPositions(waited)
+      const meals = [...receipts, ...underway.flatMap(trip => trip.stops)].flatMap(item => item.portions).concat(holds as never).reduce((sum, item) => sum + item.meals, 0)
+      expect([meals, homeward.map(trip => trip.vanId), planned!.trips.map(trip => trip.vanId)]).toEqual([200, ['van-1'], []])
+      const { stop } = upcoming(waited).find(({ vanId }) => vanId === 'van-2')!
+      expect(dispatch(waited, { type: 'deliver', vanId: 'van-2', stopId: stop.id, meals: 80 }).events.at(-1)!.type).toBe('action-rejected')
+      expect(blocked(waited)).toBe('load')
+      expect(waitingAt(forecastDay({ day: waited }).current!, 'place-3')).toBe(80)
+
+      // With the drop at A confirmed on time, everything goes as planned.
+      const confirmed = hand(day, 'van-1', 100)
+      expect(blocked(confirmed)).toBeUndefined()
+      expect(hand(confirmed, 'van-2', 80).snapshot.receipts.map(({ siteId, at }) => [siteId, at])).toEqual([['place-2', 496], ['place-1', 506], ['place-3', 543]])
+    })
+
+    it('can be planned again for when that van is back', () => {
+      const timeline = step({ day: start() }, { type: 'disrupt', at: 534, change: { type: 'donation', meals: 10, readyIn: 0, usableFor: 180 } })
+      expect(forecastDay(timeline).unchanged!.metrics.onTime).toBe(20)
+      const { plan } = approve(timeline.day).approved!
+      expect(plan.trips.map(({ vanId, loadAt, stops }) => [vanId, loadAt, stops[0].siteId, stops[0].arrive])).toEqual([['van-2', 545, 'place-3', 561]])
+      expect(plan.metrics.onTime).toBe(100)
+    })
+  })
 })
 
 type Random = ReturnType<typeof draw>

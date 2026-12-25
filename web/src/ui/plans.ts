@@ -45,5 +45,5 @@ export function nextVan(state: DayState, { handovers }: Forecast) {
   return due[0]?.id ?? 'van-1'
 }
 
-/** The van waits at a stop it can no longer confirm, so its remaining stops need a new plan. */
-export const isHeld = (drop?: Forecast['handovers'][string]) => drop?.blocked === 'site' || drop?.blocked === 'shift'
+/** The van waits at a stop it can no longer confirm, or for meals that came back too late, so its remaining stops need a new plan. */
+export const isHeld = (drop?: Forecast['handovers'][string]) => ['site', 'shift', 'load'].includes(drop?.blocked ?? '')
