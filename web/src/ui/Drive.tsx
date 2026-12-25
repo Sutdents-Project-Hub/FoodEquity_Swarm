@@ -7,7 +7,7 @@ import { siteName } from './format'
 import { Boxes, Illustration, mealsPerBox, Plate } from './Illustrations'
 import Map from './Map'
 import { isHeld, nextStop, plateData } from './plans'
-import RouteSheet, { batches, batchList } from './RouteSheet'
+import RouteSheet, { aboard, batches, batchList } from './RouteSheet'
 
 export default function Drive({ state, forecast, vanId, w, busy, chooseVan, goReview, goToday, replanRest, deliver }: {
   state: DayState; forecast: Forecast; vanId: string; w: Words; busy: boolean; chooseVan: (id: string) => void;
@@ -31,7 +31,8 @@ export default function Drive({ state, forecast, vanId, w, busy, chooseVan, goRe
   const held = isHeld(forecast.handovers[vanId])
   const reserved = held || closed ? planned : usable
   // With one batch on board there is nothing to mix up.
-  const mixed = batches(itinerary?.trips.find(trip => trip.stops.some(item => item === stop))?.stops ?? []).length > 1
+  const trip = itinerary?.trips.find(trip => trip.stops.some(item => item === stop))
+  const mixed = !!trip && batches(aboard(state.snapshot, trip).load).length > 1
   const unload = stop && mixed ? batches([{ portions: held || closed ? stop.portions : portions ?? [] }]) : []
   const perBox = reserved > 60 * mealsPerBox ? mealsPerBox * 10 : mealsPerBox
   const [edit, setEdit] = useState<{ key: string; value: string }>()

@@ -89,7 +89,7 @@ These describe the demo day.
 | `/` | SVG Toronto map, forecast plates, disruption reports, and equivalent site and van lists |
 | `/compare` | Three reviewed forecasts for the same day and routing method, without a spending limit. The three sites that differ most are lettered on every map and list. |
 | `/review` | Four illustrated stations that report their own figures, a moving plan document, draft maps, and two equal choices with their consequences |
-| `/drive/:van` | Next approved stop, single-van route, and a full or partial meal receipt that fills its plate. The approved route can be copied as a message or printed, one sheet per van. Nothing is sent. |
+| `/drive/:van` | Next approved stop, single-van route, and a full or partial meal receipt that fills its plate. The approved route can be copied as a message or printed, one sheet per van. When a van carries more than one batch, every stop says which one to unload. A van that was already on the road shows what is still on board instead of a new load. Nothing is sent. |
 | `/setup` | A map to tap, a search box and lists for sites, vans and food, a picture of need against supply, and import and export |
 | `/results` | One benchmark question at a time, with a chart and data table |
 
