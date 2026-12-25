@@ -21,7 +21,13 @@ type Van = {
   aboard: Food
   /** It cannot drive before `held`, and its driver is not there before `driver`. */
   held: number; driver: number
+  /** The last drop takes until then, also for a van that breaks down and is repaired meanwhile. */
+  serving: number
+  /** At the depot without the meals it came to load, because the van that has them is still waiting to hand some over. */
+  stranded: boolean
   since?: number; km: number; minutes: number
+  /** When it last came home. */
+  backAt?: number
 }
 
 /**
@@ -43,7 +49,7 @@ export class Ledger {
     this.now = world.now
     this.depot = Object.fromEntries(world.stock.map(({ id, meals }) => [id, meals]))
     this.vans = world.vans.map(van => ({ id: van.id, point: world.depot.point, perKm: van.costPerKm, perHour: van.costPerHour, queue: [],
-      loaded: false, gone: false, stops: [], aboard: {}, held: van.shift[0], driver: van.shift[0], km: 0, minutes: 0 }))
+      loaded: false, gone: false, stops: [], aboard: {}, held: van.shift[0], driver: van.shift[0], serving: 0, stranded: false, km: 0, minutes: 0 }))
   }
 
   copy() {
@@ -90,7 +96,7 @@ export class Ledger {
       }
       van.point = this.world.depot.point
       for (const [batch, meals] of Object.entries(van.aboard)) this.depot[batch] += meals
-      Object.assign(van, { aboard: {}, trip: undefined, loaded: false, gone: false, minutes: van.minutes + this.now - van.since!, since: undefined })
+      Object.assign(van, { aboard: {}, trip: undefined, loaded: false, gone: false, minutes: van.minutes + this.now - van.since!, since: undefined, backAt: this.now })
     } }
     if (van.outside !== undefined) {
       const [stop] = van.stops
@@ -107,9 +113,14 @@ export class Ledger {
         Object.assign(van, { trip: van.queue.shift(), since: this.now, stops: [...first.stops] })
       } }
     }
+    if (van.stranded) return undefined
     if (!van.loaded) return { at: Math.max(this.now, trip.loadAt), order: 3, run: () => {
+      const load = trip.stops.flatMap(stop => stop.portions)
+      const short = Object.keys(this.depot).filter(id => mealsOf(load.filter(({ batchId }) => batchId === id)) > this.depot[id])
+      van.stranded = !planned && short.some(id => this.vans.some(other => other.outside !== undefined && other.aboard[id]))
+      if (van.stranded) return
       van.loaded = true
-      for (const { batchId, meals } of trip.stops.flatMap(stop => stop.portions)) {
+      for (const { batchId, meals } of load) {
         this.depot[batchId] -= meals
         van.aboard[batchId] = (van.aboard[batchId] ?? 0) + meals
         if (this.depot[batchId] < 0) this.fault(`${van.id} loads ${-this.depot[batchId]} meals of ${batchId} that are not at the depot`)
@@ -145,7 +156,8 @@ export class Ledger {
     }
     this.delivered += mealsOf(portions)
     van.outside = undefined
-    this.go(van, this.now + this.world.own!.pace!.service)
+    van.serving = this.now + this.world.own!.pace!.service
+    this.go(van, van.serving)
   }
 
   /** Something changes, or a drop was confirmed late. `snapshot` only says which stops the vans on the road were told to keep. */
@@ -167,7 +179,7 @@ export class Ledger {
         // Nobody pays for a van that stands still for the day.
         if (van.gone && van.held === Infinity && van.since !== undefined) { van.minutes += this.now - van.since; van.since = undefined }
         else if (van.gone && van.held < Infinity) van.since ??= this.now
-        if (van.road) van.road.depart = out ? van.held : Math.max(van.road.depart, van.held)
+        if (van.road) van.road.depart = out ? Math.max(van.held, van.serving) : Math.max(van.road.depart, van.held)
         if (van.outside !== undefined) van.outside = Math.max(van.outside, this.now) + van.held - before
       }
       // Whoever has not left waits for a new plan.
@@ -195,6 +207,7 @@ export class Ledger {
       Object.assign(van, { aboard: {}, trip: undefined, loaded: false, minutes: van.minutes + this.now - van.since!, since: undefined })
     }
     van.queue = []
+    van.stranded = false
   }
 
   /** People approved a plan. Vans on the road finish their trip first, and everyone else starts afresh. */

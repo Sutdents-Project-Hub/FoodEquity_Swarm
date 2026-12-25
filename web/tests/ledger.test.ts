@@ -8,8 +8,8 @@ import { neighbourhoods, random } from '../src/engine/world'
 import { Ledger } from './ledger'
 import { upcoming } from './support'
 
-/** More rounds: ROUNDS=1000 SEED=5000 pnpm vitest run tests/ledger.test.ts */
-const [rounds, seed] = [Number(process.env.ROUNDS ?? 25), Number(process.env.SEED ?? 1)]
+/** More rounds: ROUNDS=1000 SEED=5000 pnpm vitest run tests/ledger.test.ts. Few seeds meet every past mistake within 25 rounds. This one does. */
+const [rounds, seed] = [Number(process.env.ROUNDS ?? 25), Number(process.env.SEED ?? 76)]
 
 function run(day: DayState, command: Command) {
   const next = dispatch(day, command)
@@ -18,7 +18,7 @@ function run(day: DayState, command: Command) {
 }
 
 it('knows where every meal and every van is, whatever is reported', () => {
-  let reports = 0
+  let [reports, skipped, chained] = [0, 0, 0]
   for (let round = seed; round < seed + rounds; round++) {
     const next = random(round * 7919)
     const int = (min: number, max: number) => min + Math.floor(next() * (max - min + 1))
@@ -35,6 +35,11 @@ it('knows where every meal and every van is, whatever is reported', () => {
       const readyAt = index ? 480 + 15 * int(0, 8) : 480
       return { meals: 10 * int(4, 25), readyAt, useBy: Math.min(840, readyAt + 15 * int(3, 24)) }
     })
+    // Every other day has one batch, not enough for everyone, so what a van brings back is worth a trip by another van.
+    if (round % 2) {
+      setup.food = [{ meals: 10 * int(6, 20), readyAt: 480, useBy: 840 }]
+      setup.vans = [480, 480 + 15 * int(0, 4)].map(out => ({ ...newVan(), capacity: 20 * int(6, 12), out }))
+    }
     if (findStops(setup).length) continue
     const options: Options = { policy: pick(['equal', 'low-income', 'welfare']), routing: pick(['swarm', 'central', 'fixed']), welfareWeight: 2.4 }
     let day = startDay(ownWorld(setup))
@@ -59,6 +64,7 @@ it('knows where every meal and every van is, whatever is reported', () => {
         const seen = van.gone ? Object.entries(van.aboard).filter(([, meals]) => meals) : []
         expect(Object.fromEntries(aboard), `${label} ${van.id}`).toEqual(Object.fromEntries(seen))
         expect(!!trip, `${label} ${van.id} is out`).toBe(van.gone)
+        if (trip && trip.returnAt < 1440) expect(home.van(van.id).backAt, `${label} ${van.id} is back`).toBe(trip.returnAt)
         for (const { until } of mine) expect(until, `${label} ${van.id}`).toBe(trip!.returnAt)
       }
       for (const { id, meals } of world.stock) {
@@ -83,7 +89,8 @@ it('knows where every meal and every van is, whatever is reported', () => {
     let label = ''
     for (let left = int(3, 6); left; left--) {
       for (let drops = int(0, 2); drops && upcoming(day).length; drops--) {
-        const [{ vanId, stop, meals }] = upcoming(day)
+        // Mostly the drop that is due next. Another van can also be first to confirm, and then an earlier drop is late.
+        const { vanId, stop, meals } = int(0, 5) ? upcoming(day)[0] : pick(upcoming(day))
         const wait = stop.arrive - day.snapshot.world.now + (int(0, 5) ? 0 : int(1, 15))
         if (wait > 0) day = run(day, { type: 'advance', minutes: wait })
         ledger.advance(day.snapshot.world.now)
@@ -99,15 +106,33 @@ it('knows where every meal and every van is, whatever is reported', () => {
         agrees(label)
         if (!approve(label)) break
       }
-      if (!day.approved) break
       const { world, effects } = day.snapshot
+      const broken = (known: boolean) => world.vans.filter(({ id }) => {
+        const last = effects.findLast(({ change }) => change.type === 'breakdown' && change.vanId === id)?.change
+        return last?.type === 'breakdown' && (known || last.minutes === undefined)
+      }).map(({ id }) => id)
+      const [out, waiting] = [broken(true), broken(false)]
+      // Often the time a repair takes is known a little later, and it can be short.
+      const mended = waiting.length && int(0, 1) ? pick(waiting) : undefined
       const due = upcoming(day).at(0)?.stop.arrive ?? Infinity
-      const at = Math.min(world.now + int(0, 25), due < world.now ? 800 : due, 800)
+      // Time can also pass without anyone confirming the drops that are due, above all when a van counts on meals that another one still has.
+      const counts = ledger.vans.some(({ queue: [trip] }) => trip?.stops.flatMap(stop => stop.portions).some(({ batchId, meals }) => meals > ledger.depot[batchId]))
+      const skips = !mended && !int(0, counts ? 1 : 3)
+      const at = mended ? Math.min(world.now + int(0, 5), due < world.now ? 790 : due, 790) : skips ? Math.min(world.now + int(10, 70), 790) : Math.min(world.now + int(0, 25), due < world.now ? 790 : due, 790)
       if (at < world.now) break
-      const out = world.vans.filter(({ id }) => effects.findLast(({ change }) => 'vanId' in change && change.type === 'breakdown' && change.vanId === id)?.change).map(({ id }) => id)
-      const change = pick<Disruption>([
+      ledger.advance(at)
+      const later = at > world.now ? run(day, { type: 'advance', minutes: at - world.now }) : day
+      for (const { vanId, stop } of upcoming(later)) {
+        if (dispatch(later, { type: 'deliver', vanId, stopId: stop.id, meals: 0 }).events.at(-1)!.type === 'action-rejected') continue
+        const { outside, stops } = ledger.van(vanId)
+        expect(outside !== undefined && stops[0].id === stop.id, `${label} ${vanId} confirms ${stop.siteId} at ${at} and is not there`).toBe(true)
+      }
+      skipped += Number(at > due)
+      const change: Disruption = mended ? { type: 'breakdown', vanId: mended, minutes: int(1, 12) } : pick<Disruption>([
         { type: 'delay', vanId: pick(world.vans).id, minutes: int(5, 80) }, { type: 'delay', vanId: pick(world.vans).id, minutes: int(5, 80) },
         { type: 'breakdown', vanId: pick(world.vans).id }, { type: 'breakdown', vanId: pick(out.length ? out : world.vans.map(({ id }) => id)), minutes: int(5, 60) },
+        // A van can break down in the middle of a drop.
+        ...ledger.vans.filter(({ serving }) => serving > at).map(({ id }) => ({ type: 'breakdown', vanId: id }) as const),
         { type: 'surge', siteId: pick(world.sites).id, added: 10 * int(1, 10) }, { type: 'closure', siteId: pick(world.sites).id, minutes: int(5, 90) },
         { type: 'donation', meals: 10 * int(1, 12), readyIn: int(0, 40), usableFor: int(40, 200) },
       ])
@@ -115,13 +140,16 @@ it('knows where every meal and every van is, whatever is reported', () => {
       const timeline = step({ day }, { type: 'disrupt', change, at })
       expect(timeline.day.events.at(-1)!.type, label).toBe('disruption-applied')
       day = timeline.day
-      ledger.advance(at)
       ledger.report(day.snapshot, change)
       reports++
       agrees(label)
       const { unchanged } = forecastDay(timeline)
       holdsUp(unchanged!, `${label} without a new plan`)
-      if (!approve(label, unchanged!.metrics.onTime)) break
+      // More can happen before anyone approves a new plan.
+      if (left > 1 && !int(0, 2)) { label += ' not planned'; chained++; continue }
+      const { underway, planned } = day.snapshot
+      const carried = ledger.ahead({ ...unchanged!, trips: [...underway, ...planned!.trips] })
+      if (!approve(label, carried.delivered)) break
     }
     if (!day.approved || upcoming(day).some(({ stop }) => stop.arrive < day.snapshot.world.now)) continue
     // The day is driven to the end, and costs what the vans really did.
@@ -138,6 +166,7 @@ it('knows where every meal and every van is, whatever is reported', () => {
     expect(Math.abs(ledger.cost - liveMetrics(day).cost), `${label} at the end`).toBeLessThan(.02 * (1 + ledger.turned))
   }
   expect(reports).toBeGreaterThan(rounds)
+  expect(Math.min(skipped, chained)).toBeGreaterThan(rounds / 8)
 }, 600_000)
 
 const away = (a: Point, b: Point) => Math.hypot((a[0] - b[0]) * .72, a[1] - b[1])
