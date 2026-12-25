@@ -191,8 +191,9 @@ test('reads a report about a Chinese site name and sends nothing until asked, th
   // A part of a name is settled here. The full name is in the message only when somebody typed it.
   await box.fill('去社區的路被樹擋住，45 分鐘')
   await button(page, '讀取訊息').click()
-  await expect(page.locator('.intake-question')).toBeVisible()
-  expect(posts).toEqual([])
+  await expect(page.locator('.intake-question')).toContainText('社區中心怎麼了？')
+  expect(posts).toEqual([{ message: '去社區的路被樹擋住，45 分鐘', suggest: true }])
+  posts.length = 0
   await box.fill('去社區中心的路被樹擋住，45 分鐘')
   await button(page, '讀取訊息').click()
   await expect.poll(() => posts).toEqual([{ message: '去社區中心的路被樹擋住，45 分鐘', kinds: ['closure'] }])

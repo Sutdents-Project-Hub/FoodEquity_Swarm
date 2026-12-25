@@ -1,6 +1,6 @@
 import { amounts, markUp, normalize as readable, shortName } from './intake-numbers.ts'
 import { explain } from './intake-words.ts'
-import { askWhether, describedChanges, isApproximate, matchesMessage, modelReplySchema, parseIntake } from './intake.ts'
+import { askWhether, describedChanges, hasUnread, isApproximate, matchesMessage, modelReplySchema, parseIntake } from './intake.ts'
 import type { IntakeContext, Reading } from './intake.ts'
 import { disruptionSchema } from './model.ts'
 import type { Disruption } from './model.ts'
@@ -204,6 +204,8 @@ const without = (message: string, said: RegExp[]) => {
   const rest = markUp(bare, []).items.some(({ mark }) => mark === 'V') ? bare : strip(true)
   return /[\p{L}\p{N}]/u.test(rest) ? rest : message
 }
+/** Whether the message says that food went bad, for which the rules have their own question. */
+export const spoilsFood = (message: string) => { const text = settled(message); return spoiled.some(pattern => text.search(pattern) >= 0) }
 /** "Van 2 broke down, food is fine" is a report about the van. */
 const settled = (message: string) => without(message.replace(hold, '不對'), fine)
 
@@ -299,4 +301,10 @@ export function askAfterModel(message: string, context: IntakeContext, reply: un
 function isRough(message: string, context: IntakeContext) {
   const named = swap(message, tellApart(message, context).context, whole)
   return isApproximate(named.message, named.context)
+}
+
+/** Whether the rules left words of the message unread, for a list with any site names. */
+export function leavesWords(message: string, context: IntakeContext) {
+  const named = swap(message, tellApart(message, context).context, whole)
+  return hasUnread(named.message, named.context)
 }

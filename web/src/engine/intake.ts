@@ -330,3 +330,6 @@ export const askWhether = (change: Disruption, sites: IntakeContext['sites'], ch
 export function isApproximate(message: string, context: IntakeContext) {
   return examine(message, context).has('rough')
 }
+
+/** Whether the message holds words the rules do not know. */
+export const hasUnread = (message: string, context: IntakeContext) => examine(message, context).unread.length > 0

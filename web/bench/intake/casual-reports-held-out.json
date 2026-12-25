@@ -1,0 +1,355 @@
+[
+ {
+  "text": "Hey it's Maria, I'm driving 2 today, the engine light came on and now it won't move at all",
+  "expect": {
+   "type": "breakdown",
+   "vanId": "van-2"
+  }
+ },
+ {
+  "text": "truck one is toast. tow is on the way",
+  "expect": {
+   "type": "breakdown",
+   "vanId": "van-1"
+  }
+ },
+ {
+  "text": "Sam here in number four, somebody rear ended me and the axle is bent, I'm done for the day",
+  "expect": {
+   "type": "breakdown",
+   "vanId": "van-4"
+  }
+ },
+ {
+  "text": "3 has no brakes, I am not driving this thing",
+  "expect": {
+   "type": "breakdown",
+   "vanId": "van-3"
+  }
+ },
+ {
+  "text": "the fridge in van 2 quit and everything is warming up, no way I can deliver this",
+  "expect": {
+   "type": "breakdown",
+   "vanId": "van-2"
+  }
+ },
+ {
+  "text": "driver of 1 locked the keys inside, locksmith needs 45 minutes",
+  "expect": {
+   "type": "breakdown",
+   "vanId": "van-1",
+   "minutes": 45
+  }
+ },
+ {
+  "text": "Number 3 here. Huge lineup at the gas station, I'll be 20 minutes behind",
+  "expect": {
+   "type": "delay",
+   "vanId": "van-3",
+   "minutes": 20
+  }
+ },
+ {
+  "text": "Police stopped van 4 for a check, that's going to eat up 15 minutes",
+  "expect": {
+   "type": "delay",
+   "vanId": "van-4",
+   "minutes": 15
+  }
+ },
+ {
+  "text": "took the wrong exit with truck 2, add half an hour",
+  "expect": {
+   "type": "delay",
+   "vanId": "van-2",
+   "minutes": 30
+  }
+ },
+ {
+  "text": "there is a parade on Queen, number one is crawling, figure an hour late",
+  "expect": {
+   "type": "delay",
+   "vanId": "van-1",
+   "minutes": 60
+  }
+ },
+ {
+  "text": "kids' soccer team just walked into Steeles, that's 18 mouths we did not plan for",
+  "expect": {
+   "type": "surge",
+   "siteId": "site-19",
+   "added": 18
+  }
+ },
+ {
+  "text": "A tour bus broke down next to Flemingdon Park and 35 hungry people came in",
+  "expect": {
+   "type": "surge",
+   "siteId": "site-14",
+   "added": 35
+  }
+ },
+ {
+  "text": "we need food for 12 extra at Dovercourt Village, new families in the shelter",
+  "expect": {
+   "type": "surge",
+   "siteId": "site-6",
+   "added": 12
+  }
+ },
+ {
+  "text": "Milliken says forty folks showed up on top of the usual crowd",
+  "expect": {
+   "type": "surge",
+   "siteId": "site-18",
+   "added": 40
+  }
+ },
+ {
+  "text": "hydro crew dug up the street in front of Malvern West, no vehicles for 90 minutes",
+  "expect": {
+   "type": "closure",
+   "siteId": "site-17",
+   "minutes": 90
+  }
+ },
+ {
+  "text": "Big sinkhole, nobody can drive to South Riverdale for the next two hours",
+  "expect": {
+   "type": "closure",
+   "siteId": "site-10",
+   "minutes": 120
+  }
+ },
+ {
+  "text": "burst pipe turned the road at Lawrence Park North into a river, city says 60 minutes",
+  "expect": {
+   "type": "closure",
+   "siteId": "site-20",
+   "minutes": 60
+  }
+ },
+ {
+  "text": "二號車的引擎冒煙，整台動不了，今天不用想了",
+  "expect": {
+   "type": "breakdown",
+   "vanId": "van-2"
+  }
+ },
+ {
+  "text": "我是四號車，被人從後面撞上，輪子歪了開不動",
+  "expect": {
+   "type": "breakdown",
+   "vanId": "van-4"
+  }
+ },
+ {
+  "text": "一號車冰箱掛了，菜都要壞了，沒辦法送",
+  "expect": {
+   "type": "breakdown",
+   "vanId": "van-1"
+  }
+ },
+ {
+  "text": "三號車鑰匙鎖在車裡，鎖匠說要四十分鐘",
+  "expect": {
+   "type": "breakdown",
+   "vanId": "van-3",
+   "minutes": 40
+  }
+ },
+ {
+  "text": "我開二號，前面遊行走不動，會慢半小時",
+  "expect": {
+   "type": "delay",
+   "vanId": "van-2",
+   "minutes": 30
+  }
+ },
+ {
+  "text": "四號車開錯路繞了一大圈，要晚二十五分鐘才到",
+  "expect": {
+   "type": "delay",
+   "vanId": "van-4",
+   "minutes": 25
+  }
+ },
+ {
+  "text": "Steeles 突然來了一整隊球員，十八個人都還沒吃",
+  "expect": {
+   "type": "surge",
+   "siteId": "site-19",
+   "added": 18
+  }
+ },
+ {
+  "text": "Milliken 那邊多了三十張嘴要吃飯",
+  "expect": {
+   "type": "surge",
+   "siteId": "site-18",
+   "added": 30
+  }
+ },
+ {
+  "text": "Malvern West 門口的馬路挖開了，九十分鐘內車子都進不去",
+  "expect": {
+   "type": "closure",
+   "siteId": "site-17",
+   "minutes": 90
+  }
+ },
+ {
+  "text": "Number 3 is crawling, the 401 is a parking lot",
+  "about": {
+   "type": "delay",
+   "vanId": "van-3"
+  }
+ },
+ {
+  "text": "van 1 got pulled over, no idea how long",
+  "about": {
+   "type": "delay",
+   "vanId": "van-1"
+  }
+ },
+ {
+  "text": "water main blew up on the way to Willowdale West, cops are turning everyone around",
+  "about": {
+   "type": "closure",
+   "siteId": "site-21"
+  }
+ },
+ {
+  "text": "tree came down across the street to Englemount-Lawrence, can't get a van in",
+  "about": {
+   "type": "closure",
+   "siteId": "site-22"
+  }
+ },
+ {
+  "text": "The bakery on Danforth handed us 60 sandwiches this morning",
+  "about": {
+   "type": "donation",
+   "meals": 60
+  }
+ },
+ {
+  "text": "wedding got cancelled, caterer is giving us 150 plates of pasta, they are at the depot",
+  "about": {
+   "type": "donation",
+   "meals": 150
+  }
+ },
+ {
+  "text": "A restaurant just brought 45 bowls of soup to our warehouse",
+  "about": {
+   "type": "donation",
+   "meals": 45
+  }
+ },
+ {
+  "text": "三號車卡在交流道，動都不動，不知道要多久",
+  "about": {
+   "type": "delay",
+   "vanId": "van-3"
+  }
+ },
+ {
+  "text": "往 Willowdale West 那條路淹水了，警察叫大家掉頭",
+  "about": {
+   "type": "closure",
+   "siteId": "site-21"
+  }
+ },
+ {
+  "text": "喜宴取消，餐廳送來一百五十份餐到倉庫",
+  "about": {
+   "type": "donation",
+   "meals": 150
+  }
+ },
+ {
+  "text": "麵包店剛剛拿了六十個三明治來倉庫給我們",
+  "about": {
+   "type": "donation",
+   "meals": 60
+  }
+ },
+ {
+  "text": "Van 2 almost hit a cyclist, everyone is fine, still on time",
+  "expect": "ask"
+ },
+ {
+  "text": "Is van 3 the one with the broken radio?",
+  "expect": "ask"
+ },
+ {
+  "text": "Tell the driver of 4 to call his mom",
+  "expect": "ask"
+ },
+ {
+  "text": "Van 1 finished early and is parked at the depot",
+  "expect": "ask"
+ },
+ {
+  "text": "If it snows tonight van 2 will be stuck",
+  "expect": "ask"
+ },
+ {
+  "text": "last Tuesday number 4 broke down near Steeles, remember?",
+  "expect": "ask"
+ },
+ {
+  "text": "my coffee machine died, send help",
+  "expect": "ask"
+ },
+ {
+  "text": "Lawrence Park North had 10 fewer guests than yesterday",
+  "expect": "ask"
+ },
+ {
+  "text": "Great job everyone, 200 meals delivered so far",
+  "expect": "ask"
+ },
+ {
+  "text": "The road to Milliken is open again",
+  "expect": "ask"
+ },
+ {
+  "text": "someone promised 80 meals for next week",
+  "expect": "ask"
+ },
+ {
+  "text": "van 3 needs an oil change on Friday",
+  "expect": "ask"
+ },
+ {
+  "text": "happy birthday to the driver of number 1",
+  "expect": "ask"
+ },
+ {
+  "text": "二號車差點撞到腳踏車，還好沒事，會準時",
+  "expect": "ask"
+ },
+ {
+  "text": "四號車司機的手機沒電了，車子正常",
+  "expect": "ask"
+ },
+ {
+  "text": "往 Milliken 的路通了",
+  "expect": "ask"
+ },
+ {
+  "text": "下星期有人要捐八十份便當",
+  "expect": "ask"
+ },
+ {
+  "text": "昨天三號車拋錨，今天已經修好",
+  "expect": "ask"
+ },
+ {
+  "text": "一號車提早送完回來了",
+  "expect": "ask"
+ }
+]

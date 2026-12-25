@@ -134,6 +134,13 @@ export function amounts(text: string | undefined): number[] {
   return /[〇零一二兩三四五六七八九十廿卅百千萬]/u.test(text) ? chinese(text) : english(text)
 }
 
+/** Every number written anywhere in a text, as digits, words, 中文 or "the third". */
+export function numbersIn(text: string): number[] {
+  const plain = normalize(text)
+  const named = ordinals.flatMap((word, index) => new RegExp(`\\b${word}\\b`, 'u').test(plain) ? [index + 1] : [])
+  return [...new Set([...[...plain.matchAll(new RegExp(number, 'gu'))].flatMap(match => amounts(match[0])), ...named])]
+}
+
 const whole = (values: number[]) => values.every(value => Math.abs(value - Math.round(value)) < 1e-6) ? [...new Set(values.map(Math.round))] : []
 /** `(first to)? number (or so)?`, where the first number is not the number of a van or a site. */
 const span = `(?<![\\d.,〇零一二兩三四五六七八九十廿卅百千萬])(?:(?<!(?:vans?|trucks?|vehicles?|sites?|車|站|站點|#)\\s*)(${number})\\s*(?:to|through|or|(?<=\\bbetween\\s.*)and|(?<![a-z])-|–|—|~|/|至|到|或)\\s*)?(${number})`

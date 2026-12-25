@@ -3,7 +3,11 @@ import { createIntakeHandler } from '../api/intake.ts'
 import { intakeBridge, previewHeaders } from '../vite.config.ts'
 
 const demoUpstream: typeof fetch = async (_url, request) => {
-  const { report, options } = JSON.parse(JSON.parse(String(request?.body)).input) as { report: string; options: string[] }
+  const { report, options } = JSON.parse(JSON.parse(String(request?.body)).input) as { report: string; options?: string[] }
+  if (!options) {
+    const meals = /lasagnas|千層麵/.test(report)
+    return success({ happened: meals ? 'donation' : 'none', van: null, place: null, minutes: null, count: meals ? 90 : null })
+  }
   if (!options.length) return new Response(null, { status: 400 })
   if (/wrong turn/.test(report)) {
     await new Promise((_, reject) => request?.signal?.addEventListener('abort', () => reject(request.signal?.reason), { once: true }))

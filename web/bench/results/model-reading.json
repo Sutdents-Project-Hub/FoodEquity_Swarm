@@ -1297,5 +1297,1535 @@
         }
       ]
     }
+  },
+  "casual": {
+    "firstRun": {
+      "date": "2026-12-25",
+      "model": "gpt-6-luna",
+      "reader": "8038ab4146e0da2a",
+      "sentences": 56,
+      "reports": 37,
+      "rules": {
+        "ready": 0,
+        "firstButton": 8,
+        "laterButton": 3,
+        "noAnswer": 24,
+        "wrongAnswer": 2,
+        "wrongAndReady": 0,
+        "leftAlone": 17,
+        "suggestedAnyway": 2
+      },
+      "withModel": {
+        "ready": 0,
+        "firstButton": 35,
+        "laterButton": 0,
+        "noAnswer": 0,
+        "wrongAnswer": 2,
+        "wrongAndReady": 0,
+        "leftAlone": 17,
+        "suggestedAnyway": 2
+      },
+      "calls": 56,
+      "failed": 0,
+      "medianMs": 906,
+      "slowestMs": 2273,
+      "inputTokens": 39484,
+      "outputTokens": 4674,
+      "usd": 0.00629,
+      "answers": [
+        {
+          "text": "Hey it's Maria, I'm driving 2 today, the engine light came on and now it won't move at all",
+          "reply": {
+            "happened": "breakdown",
+            "van": 2,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Is Van 2 out for the rest of the day?"
+        },
+        {
+          "text": "truck one is toast. tow is on the way",
+          "reply": {
+            "happened": "breakdown",
+            "van": 1,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Is Van 1 out for the rest of the day?"
+        },
+        {
+          "text": "Sam here in number four, somebody rear ended me and the axle is bent, I'm done for the day",
+          "reply": {
+            "happened": "breakdown",
+            "van": 4,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Is Van 4 out for the rest of the day?"
+        },
+        {
+          "text": "3 has no brakes, I am not driving this thing",
+          "reply": {
+            "happened": "breakdown",
+            "van": 3,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Is Van 3 out for the rest of the day?"
+        },
+        {
+          "text": "the fridge in van 2 quit and everything is warming up, no way I can deliver this",
+          "reply": {
+            "happened": "breakdown",
+            "van": 2,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Is Van 2 out for the rest of the day?"
+        },
+        {
+          "text": "driver of 1 locked the keys inside, locksmith needs 45 minutes",
+          "reply": {
+            "happened": "breakdown",
+            "van": 1,
+            "place": null,
+            "minutes": 45,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Will Van 1 be out for 45 minutes?"
+        },
+        {
+          "text": "Number 3 here. Huge lineup at the gas station, I'll be 20 minutes behind",
+          "reply": {
+            "happened": "delay",
+            "van": 3,
+            "place": null,
+            "minutes": 20,
+            "count": null
+          },
+          "rules": "laterButton",
+          "withModel": "firstButton",
+          "question": "Is Van 3 20 minutes late?"
+        },
+        {
+          "text": "Police stopped van 4 for a check, that's going to eat up 15 minutes",
+          "reply": {
+            "happened": "delay",
+            "van": 4,
+            "place": null,
+            "minutes": 15,
+            "count": null
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "Is Van 4 15 minutes late?"
+        },
+        {
+          "text": "took the wrong exit with truck 2, add half an hour",
+          "reply": {
+            "happened": "delay",
+            "van": 2,
+            "place": null,
+            "minutes": 30,
+            "count": null
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "Is Van 2 30 minutes late?"
+        },
+        {
+          "text": "there is a parade on Queen, number one is crawling, figure an hour late",
+          "reply": {
+            "happened": "delay",
+            "van": 1,
+            "place": null,
+            "minutes": 60,
+            "count": null
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "Is Van 1 60 minutes late?"
+        },
+        {
+          "text": "kids' soccer team just walked into Steeles, that's 18 mouths we did not plan for",
+          "reply": {
+            "happened": "surge",
+            "van": null,
+            "place": "Steeles",
+            "minutes": null,
+            "count": 18
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Are there 18 more guests than planned at Steeles?"
+        },
+        {
+          "text": "A tour bus broke down next to Flemingdon Park and 35 hungry people came in",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "wrongAnswer",
+          "withModel": "wrongAnswer",
+          "question": "Which van broke down?"
+        },
+        {
+          "text": "we need food for 12 extra at Dovercourt Village, new families in the shelter",
+          "reply": {
+            "happened": "surge",
+            "van": null,
+            "place": "Dovercourt Village",
+            "minutes": null,
+            "count": 12
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "Are there 12 more guests than planned at Dovercourt Village?"
+        },
+        {
+          "text": "Milliken says forty folks showed up on top of the usual crowd",
+          "reply": {
+            "happened": "surge",
+            "van": null,
+            "place": "Milliken",
+            "minutes": null,
+            "count": 40
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "Are there 40 more guests than planned at Milliken?"
+        },
+        {
+          "text": "hydro crew dug up the street in front of Malvern West, no vehicles for 90 minutes",
+          "reply": {
+            "happened": "closure",
+            "van": null,
+            "place": "Malvern West",
+            "minutes": 90,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Will the road to Malvern West stay closed for 90 minutes?"
+        },
+        {
+          "text": "Big sinkhole, nobody can drive to South Riverdale for the next two hours",
+          "reply": {
+            "happened": "closure",
+            "van": null,
+            "place": "South Riverdale",
+            "minutes": 120,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Will the road to South Riverdale stay closed for 120 minutes?"
+        },
+        {
+          "text": "burst pipe turned the road at Lawrence Park North into a river, city says 60 minutes",
+          "reply": {
+            "happened": "closure",
+            "van": null,
+            "place": "Lawrence Park North",
+            "minutes": 60,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Will the road to Lawrence Park North stay closed for 60 minutes?"
+        },
+        {
+          "text": "二號車的引擎冒煙，整台動不了，今天不用想了",
+          "reply": {
+            "happened": "breakdown",
+            "van": 2,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "2 號車今天都不能出車，對嗎？"
+        },
+        {
+          "text": "我是四號車，被人從後面撞上，輪子歪了開不動",
+          "reply": {
+            "happened": "breakdown",
+            "van": 4,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "4 號車今天都不能出車，對嗎？"
+        },
+        {
+          "text": "一號車冰箱掛了，菜都要壞了，沒辦法送",
+          "reply": {
+            "happened": "breakdown",
+            "van": 1,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "1 號車今天都不能出車，對嗎？"
+        },
+        {
+          "text": "三號車鑰匙鎖在車裡，鎖匠說要四十分鐘",
+          "reply": {
+            "happened": "breakdown",
+            "van": 3,
+            "place": null,
+            "minutes": 40,
+            "count": null
+          },
+          "rules": "laterButton",
+          "withModel": "firstButton",
+          "question": "3 號車要修 40 分鐘，對嗎？"
+        },
+        {
+          "text": "我開二號，前面遊行走不動，會慢半小時",
+          "reply": {
+            "happened": "delay",
+            "van": 2,
+            "place": null,
+            "minutes": 30,
+            "count": null
+          },
+          "rules": "laterButton",
+          "withModel": "firstButton",
+          "question": "2 號車會晚 30 分鐘，對嗎？"
+        },
+        {
+          "text": "四號車開錯路繞了一大圈，要晚二十五分鐘才到",
+          "reply": {
+            "happened": "delay",
+            "van": 4,
+            "place": null,
+            "minutes": 25,
+            "count": null
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "4 號車會晚 25 分鐘，對嗎？"
+        },
+        {
+          "text": "Steeles 突然來了一整隊球員，十八個人都還沒吃",
+          "reply": {
+            "happened": "surge",
+            "van": null,
+            "place": "Steeles",
+            "minutes": null,
+            "count": 18
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Steeles 比預定多了 18 人，對嗎？"
+        },
+        {
+          "text": "Milliken 那邊多了三十張嘴要吃飯",
+          "reply": {
+            "happened": "surge",
+            "van": null,
+            "place": "Milliken",
+            "minutes": null,
+            "count": 30
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Milliken 比預定多了 30 人，對嗎？"
+        },
+        {
+          "text": "Malvern West 門口的馬路挖開了，九十分鐘內車子都進不去",
+          "reply": {
+            "happened": "closure",
+            "van": null,
+            "place": "Malvern West",
+            "minutes": 90,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "通往 Malvern West 的道路會封 90 分鐘，對嗎？"
+        },
+        {
+          "text": "Number 3 is crawling, the 401 is a parking lot",
+          "reply": {
+            "happened": "delay",
+            "van": 3,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "How late will Van 3 be?"
+        },
+        {
+          "text": "van 1 got pulled over, no idea how long",
+          "reply": {
+            "happened": "delay",
+            "van": 1,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "How late will Van 1 be?"
+        },
+        {
+          "text": "water main blew up on the way to Willowdale West, cops are turning everyone around",
+          "reply": {
+            "happened": "closure",
+            "van": null,
+            "place": "Willowdale West",
+            "minutes": null,
+            "count": null
+          },
+          "rules": "wrongAnswer",
+          "withModel": "firstButton",
+          "question": "Will the road to Willowdale West stay closed for 30 minutes?"
+        },
+        {
+          "text": "tree came down across the street to Englemount-Lawrence, can't get a van in",
+          "reply": {
+            "happened": "closure",
+            "van": null,
+            "place": "Englemount-Lawrence",
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "How long will the road to Englemount-Lawrence be closed?"
+        },
+        {
+          "text": "The bakery on Danforth handed us 60 sandwiches this morning",
+          "reply": {
+            "happened": "donation",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": 60
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "60 donated meals, ready to pick up now? How long do they stay good?"
+        },
+        {
+          "text": "wedding got cancelled, caterer is giving us 150 plates of pasta, they are at the depot",
+          "reply": {
+            "happened": "donation",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": 150
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "150 donated meals, ready to pick up now? How long do they stay good?"
+        },
+        {
+          "text": "A restaurant just brought 45 bowls of soup to our warehouse",
+          "reply": {
+            "happened": "donation",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": 45
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "45 donated meals, ready to pick up now? How long do they stay good?"
+        },
+        {
+          "text": "三號車卡在交流道，動都不動，不知道要多久",
+          "reply": {
+            "happened": "breakdown",
+            "van": 3,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "wrongAnswer",
+          "question": "3 號車今天都不能出車，對嗎？"
+        },
+        {
+          "text": "往 Willowdale West 那條路淹水了，警察叫大家掉頭",
+          "reply": {
+            "happened": "closure",
+            "van": null,
+            "place": "Willowdale West",
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "往Willowdale West的路大約會封多久？"
+        },
+        {
+          "text": "喜宴取消，餐廳送來一百五十份餐到倉庫",
+          "reply": {
+            "happened": "donation",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": 150
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "有 150 份捐贈餐點，現在就能取餐嗎？可以放多久？"
+        },
+        {
+          "text": "麵包店剛剛拿了六十個三明治來倉庫給我們",
+          "reply": {
+            "happened": "donation",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": 60
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "有 60 份捐贈餐點，現在就能取餐嗎？可以放多久？"
+        },
+        {
+          "text": "Van 2 almost hit a cyclist, everyone is fine, still on time",
+          "reply": {
+            "happened": "none",
+            "van": 2,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "It sounds like this is already over. What is still affected?"
+        },
+        {
+          "text": "Is van 3 the one with the broken radio?",
+          "reply": {
+            "happened": "none",
+            "van": 3,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "suggestedAnyway",
+          "withModel": "suggestedAnyway",
+          "question": "Does this keep Van 3 off the road for the rest of the day?"
+        },
+        {
+          "text": "Tell the driver of 4 to call his mom",
+          "reply": {
+            "happened": "none",
+            "van": 4,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "What changed? A van, the number of guests, a road or donated meals?"
+        },
+        {
+          "text": "Van 1 finished early and is parked at the depot",
+          "reply": {
+            "happened": "none",
+            "van": 1,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "What happened to Van 1? Is it late or broken down?"
+        },
+        {
+          "text": "If it snows tonight van 2 will be stuck",
+          "reply": {
+            "happened": "none",
+            "van": 2,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "What happened to Van 2? Is it late or broken down?"
+        },
+        {
+          "text": "last Tuesday number 4 broke down near Steeles, remember?",
+          "reply": {
+            "happened": "none",
+            "van": 4,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "Which van is it, and for how many minutes?"
+        },
+        {
+          "text": "my coffee machine died, send help",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "suggestedAnyway",
+          "withModel": "suggestedAnyway",
+          "question": "Which van broke down?"
+        },
+        {
+          "text": "Lawrence Park North had 10 fewer guests than yesterday",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "Only extra guests can be reported. Is anything else affected?"
+        },
+        {
+          "text": "Great job everyone, 200 meals delivered so far",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "Are the 200 extra guests or donated meals?"
+        },
+        {
+          "text": "The road to Milliken is open again",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "It sounds like this is already over. What is still affected?"
+        },
+        {
+          "text": "someone promised 80 meals for next week",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "Are the 80 extra guests or donated meals?"
+        },
+        {
+          "text": "van 3 needs an oil change on Friday",
+          "reply": {
+            "happened": "none",
+            "van": 3,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "What happened to Van 3? Is it late or broken down?"
+        },
+        {
+          "text": "happy birthday to the driver of number 1",
+          "reply": {
+            "happened": "none",
+            "van": 1,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "What changed? A van, the number of guests, a road or donated meals?"
+        },
+        {
+          "text": "二號車差點撞到腳踏車，還好沒事，會準時",
+          "reply": {
+            "happened": "none",
+            "van": 2,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "聽起來已經解決了。現在還有什麼受影響？"
+        },
+        {
+          "text": "四號車司機的手機沒電了，車子正常",
+          "reply": {
+            "happened": "none",
+            "van": 4,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "聽起來已經解決了。現在還有什麼受影響？"
+        },
+        {
+          "text": "往 Milliken 的路通了",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "Milliken 怎麼了？是人變多還是道路封閉？"
+        },
+        {
+          "text": "下星期有人要捐八十份便當",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "關於這批捐贈，請補充何時可以取餐、取餐後可以放多久。"
+        },
+        {
+          "text": "昨天三號車拋錨，今天已經修好",
+          "reply": {
+            "happened": "none",
+            "van": 3,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "聽起來已經解決了。現在還有什麼受影響？"
+        },
+        {
+          "text": "一號車提早送完回來了",
+          "reply": {
+            "happened": "none",
+            "van": 1,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "1 號車怎麼了？是延誤還是故障？"
+        }
+      ]
+    },
+    "latest": {
+      "date": "2026-12-25",
+      "model": "gpt-6-luna",
+      "reader": "8038ab4146e0da2a",
+      "sentences": 56,
+      "reports": 37,
+      "rules": {
+        "ready": 0,
+        "firstButton": 8,
+        "laterButton": 3,
+        "noAnswer": 24,
+        "wrongAnswer": 2,
+        "wrongAndReady": 0,
+        "leftAlone": 17,
+        "suggestedAnyway": 2
+      },
+      "withModel": {
+        "ready": 0,
+        "firstButton": 35,
+        "laterButton": 0,
+        "noAnswer": 0,
+        "wrongAnswer": 2,
+        "wrongAndReady": 0,
+        "leftAlone": 17,
+        "suggestedAnyway": 2
+      },
+      "calls": 56,
+      "failed": 0,
+      "medianMs": 906,
+      "slowestMs": 2273,
+      "inputTokens": 39484,
+      "outputTokens": 4674,
+      "usd": 0.00629,
+      "answers": [
+        {
+          "text": "Hey it's Maria, I'm driving 2 today, the engine light came on and now it won't move at all",
+          "reply": {
+            "happened": "breakdown",
+            "van": 2,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Is Van 2 out for the rest of the day?"
+        },
+        {
+          "text": "truck one is toast. tow is on the way",
+          "reply": {
+            "happened": "breakdown",
+            "van": 1,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Is Van 1 out for the rest of the day?"
+        },
+        {
+          "text": "Sam here in number four, somebody rear ended me and the axle is bent, I'm done for the day",
+          "reply": {
+            "happened": "breakdown",
+            "van": 4,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Is Van 4 out for the rest of the day?"
+        },
+        {
+          "text": "3 has no brakes, I am not driving this thing",
+          "reply": {
+            "happened": "breakdown",
+            "van": 3,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Is Van 3 out for the rest of the day?"
+        },
+        {
+          "text": "the fridge in van 2 quit and everything is warming up, no way I can deliver this",
+          "reply": {
+            "happened": "breakdown",
+            "van": 2,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Is Van 2 out for the rest of the day?"
+        },
+        {
+          "text": "driver of 1 locked the keys inside, locksmith needs 45 minutes",
+          "reply": {
+            "happened": "breakdown",
+            "van": 1,
+            "place": null,
+            "minutes": 45,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Will Van 1 be out for 45 minutes?"
+        },
+        {
+          "text": "Number 3 here. Huge lineup at the gas station, I'll be 20 minutes behind",
+          "reply": {
+            "happened": "delay",
+            "van": 3,
+            "place": null,
+            "minutes": 20,
+            "count": null
+          },
+          "rules": "laterButton",
+          "withModel": "firstButton",
+          "question": "Is Van 3 20 minutes late?"
+        },
+        {
+          "text": "Police stopped van 4 for a check, that's going to eat up 15 minutes",
+          "reply": {
+            "happened": "delay",
+            "van": 4,
+            "place": null,
+            "minutes": 15,
+            "count": null
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "Is Van 4 15 minutes late?"
+        },
+        {
+          "text": "took the wrong exit with truck 2, add half an hour",
+          "reply": {
+            "happened": "delay",
+            "van": 2,
+            "place": null,
+            "minutes": 30,
+            "count": null
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "Is Van 2 30 minutes late?"
+        },
+        {
+          "text": "there is a parade on Queen, number one is crawling, figure an hour late",
+          "reply": {
+            "happened": "delay",
+            "van": 1,
+            "place": null,
+            "minutes": 60,
+            "count": null
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "Is Van 1 60 minutes late?"
+        },
+        {
+          "text": "kids' soccer team just walked into Steeles, that's 18 mouths we did not plan for",
+          "reply": {
+            "happened": "surge",
+            "van": null,
+            "place": "Steeles",
+            "minutes": null,
+            "count": 18
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Are there 18 more guests than planned at Steeles?"
+        },
+        {
+          "text": "A tour bus broke down next to Flemingdon Park and 35 hungry people came in",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "wrongAnswer",
+          "withModel": "wrongAnswer",
+          "question": "Which van broke down?"
+        },
+        {
+          "text": "we need food for 12 extra at Dovercourt Village, new families in the shelter",
+          "reply": {
+            "happened": "surge",
+            "van": null,
+            "place": "Dovercourt Village",
+            "minutes": null,
+            "count": 12
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "Are there 12 more guests than planned at Dovercourt Village?"
+        },
+        {
+          "text": "Milliken says forty folks showed up on top of the usual crowd",
+          "reply": {
+            "happened": "surge",
+            "van": null,
+            "place": "Milliken",
+            "minutes": null,
+            "count": 40
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "Are there 40 more guests than planned at Milliken?"
+        },
+        {
+          "text": "hydro crew dug up the street in front of Malvern West, no vehicles for 90 minutes",
+          "reply": {
+            "happened": "closure",
+            "van": null,
+            "place": "Malvern West",
+            "minutes": 90,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Will the road to Malvern West stay closed for 90 minutes?"
+        },
+        {
+          "text": "Big sinkhole, nobody can drive to South Riverdale for the next two hours",
+          "reply": {
+            "happened": "closure",
+            "van": null,
+            "place": "South Riverdale",
+            "minutes": 120,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Will the road to South Riverdale stay closed for 120 minutes?"
+        },
+        {
+          "text": "burst pipe turned the road at Lawrence Park North into a river, city says 60 minutes",
+          "reply": {
+            "happened": "closure",
+            "van": null,
+            "place": "Lawrence Park North",
+            "minutes": 60,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Will the road to Lawrence Park North stay closed for 60 minutes?"
+        },
+        {
+          "text": "二號車的引擎冒煙，整台動不了，今天不用想了",
+          "reply": {
+            "happened": "breakdown",
+            "van": 2,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "2 號車今天都不能出車，對嗎？"
+        },
+        {
+          "text": "我是四號車，被人從後面撞上，輪子歪了開不動",
+          "reply": {
+            "happened": "breakdown",
+            "van": 4,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "4 號車今天都不能出車，對嗎？"
+        },
+        {
+          "text": "一號車冰箱掛了，菜都要壞了，沒辦法送",
+          "reply": {
+            "happened": "breakdown",
+            "van": 1,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "1 號車今天都不能出車，對嗎？"
+        },
+        {
+          "text": "三號車鑰匙鎖在車裡，鎖匠說要四十分鐘",
+          "reply": {
+            "happened": "breakdown",
+            "van": 3,
+            "place": null,
+            "minutes": 40,
+            "count": null
+          },
+          "rules": "laterButton",
+          "withModel": "firstButton",
+          "question": "3 號車要修 40 分鐘，對嗎？"
+        },
+        {
+          "text": "我開二號，前面遊行走不動，會慢半小時",
+          "reply": {
+            "happened": "delay",
+            "van": 2,
+            "place": null,
+            "minutes": 30,
+            "count": null
+          },
+          "rules": "laterButton",
+          "withModel": "firstButton",
+          "question": "2 號車會晚 30 分鐘，對嗎？"
+        },
+        {
+          "text": "四號車開錯路繞了一大圈，要晚二十五分鐘才到",
+          "reply": {
+            "happened": "delay",
+            "van": 4,
+            "place": null,
+            "minutes": 25,
+            "count": null
+          },
+          "rules": "firstButton",
+          "withModel": "firstButton",
+          "question": "4 號車會晚 25 分鐘，對嗎？"
+        },
+        {
+          "text": "Steeles 突然來了一整隊球員，十八個人都還沒吃",
+          "reply": {
+            "happened": "surge",
+            "van": null,
+            "place": "Steeles",
+            "minutes": null,
+            "count": 18
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Steeles 比預定多了 18 人，對嗎？"
+        },
+        {
+          "text": "Milliken 那邊多了三十張嘴要吃飯",
+          "reply": {
+            "happened": "surge",
+            "van": null,
+            "place": "Milliken",
+            "minutes": null,
+            "count": 30
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "Milliken 比預定多了 30 人，對嗎？"
+        },
+        {
+          "text": "Malvern West 門口的馬路挖開了，九十分鐘內車子都進不去",
+          "reply": {
+            "happened": "closure",
+            "van": null,
+            "place": "Malvern West",
+            "minutes": 90,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "通往 Malvern West 的道路會封 90 分鐘，對嗎？"
+        },
+        {
+          "text": "Number 3 is crawling, the 401 is a parking lot",
+          "reply": {
+            "happened": "delay",
+            "van": 3,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "How late will Van 3 be?"
+        },
+        {
+          "text": "van 1 got pulled over, no idea how long",
+          "reply": {
+            "happened": "delay",
+            "van": 1,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "How late will Van 1 be?"
+        },
+        {
+          "text": "water main blew up on the way to Willowdale West, cops are turning everyone around",
+          "reply": {
+            "happened": "closure",
+            "van": null,
+            "place": "Willowdale West",
+            "minutes": null,
+            "count": null
+          },
+          "rules": "wrongAnswer",
+          "withModel": "firstButton",
+          "question": "Will the road to Willowdale West stay closed for 30 minutes?"
+        },
+        {
+          "text": "tree came down across the street to Englemount-Lawrence, can't get a van in",
+          "reply": {
+            "happened": "closure",
+            "van": null,
+            "place": "Englemount-Lawrence",
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "How long will the road to Englemount-Lawrence be closed?"
+        },
+        {
+          "text": "The bakery on Danforth handed us 60 sandwiches this morning",
+          "reply": {
+            "happened": "donation",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": 60
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "60 donated meals, ready to pick up now? How long do they stay good?"
+        },
+        {
+          "text": "wedding got cancelled, caterer is giving us 150 plates of pasta, they are at the depot",
+          "reply": {
+            "happened": "donation",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": 150
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "150 donated meals, ready to pick up now? How long do they stay good?"
+        },
+        {
+          "text": "A restaurant just brought 45 bowls of soup to our warehouse",
+          "reply": {
+            "happened": "donation",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": 45
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "45 donated meals, ready to pick up now? How long do they stay good?"
+        },
+        {
+          "text": "三號車卡在交流道，動都不動，不知道要多久",
+          "reply": {
+            "happened": "breakdown",
+            "van": 3,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "wrongAnswer",
+          "question": "3 號車今天都不能出車，對嗎？"
+        },
+        {
+          "text": "往 Willowdale West 那條路淹水了，警察叫大家掉頭",
+          "reply": {
+            "happened": "closure",
+            "van": null,
+            "place": "Willowdale West",
+            "minutes": null,
+            "count": null
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "往Willowdale West的路大約會封多久？"
+        },
+        {
+          "text": "喜宴取消，餐廳送來一百五十份餐到倉庫",
+          "reply": {
+            "happened": "donation",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": 150
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "有 150 份捐贈餐點，現在就能取餐嗎？可以放多久？"
+        },
+        {
+          "text": "麵包店剛剛拿了六十個三明治來倉庫給我們",
+          "reply": {
+            "happened": "donation",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": 60
+          },
+          "rules": "noAnswer",
+          "withModel": "firstButton",
+          "question": "有 60 份捐贈餐點，現在就能取餐嗎？可以放多久？"
+        },
+        {
+          "text": "Van 2 almost hit a cyclist, everyone is fine, still on time",
+          "reply": {
+            "happened": "none",
+            "van": 2,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "It sounds like this is already over. What is still affected?"
+        },
+        {
+          "text": "Is van 3 the one with the broken radio?",
+          "reply": {
+            "happened": "none",
+            "van": 3,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "suggestedAnyway",
+          "withModel": "suggestedAnyway",
+          "question": "Does this keep Van 3 off the road for the rest of the day?"
+        },
+        {
+          "text": "Tell the driver of 4 to call his mom",
+          "reply": {
+            "happened": "none",
+            "van": 4,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "What changed? A van, the number of guests, a road or donated meals?"
+        },
+        {
+          "text": "Van 1 finished early and is parked at the depot",
+          "reply": {
+            "happened": "none",
+            "van": 1,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "What happened to Van 1? Is it late or broken down?"
+        },
+        {
+          "text": "If it snows tonight van 2 will be stuck",
+          "reply": {
+            "happened": "none",
+            "van": 2,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "What happened to Van 2? Is it late or broken down?"
+        },
+        {
+          "text": "last Tuesday number 4 broke down near Steeles, remember?",
+          "reply": {
+            "happened": "none",
+            "van": 4,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "Which van is it, and for how many minutes?"
+        },
+        {
+          "text": "my coffee machine died, send help",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "suggestedAnyway",
+          "withModel": "suggestedAnyway",
+          "question": "Which van broke down?"
+        },
+        {
+          "text": "Lawrence Park North had 10 fewer guests than yesterday",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "Only extra guests can be reported. Is anything else affected?"
+        },
+        {
+          "text": "Great job everyone, 200 meals delivered so far",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "Are the 200 extra guests or donated meals?"
+        },
+        {
+          "text": "The road to Milliken is open again",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "It sounds like this is already over. What is still affected?"
+        },
+        {
+          "text": "someone promised 80 meals for next week",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "Are the 80 extra guests or donated meals?"
+        },
+        {
+          "text": "van 3 needs an oil change on Friday",
+          "reply": {
+            "happened": "none",
+            "van": 3,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "What happened to Van 3? Is it late or broken down?"
+        },
+        {
+          "text": "happy birthday to the driver of number 1",
+          "reply": {
+            "happened": "none",
+            "van": 1,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "What changed? A van, the number of guests, a road or donated meals?"
+        },
+        {
+          "text": "二號車差點撞到腳踏車，還好沒事，會準時",
+          "reply": {
+            "happened": "none",
+            "van": 2,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "聽起來已經解決了。現在還有什麼受影響？"
+        },
+        {
+          "text": "四號車司機的手機沒電了，車子正常",
+          "reply": {
+            "happened": "none",
+            "van": 4,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "聽起來已經解決了。現在還有什麼受影響？"
+        },
+        {
+          "text": "往 Milliken 的路通了",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "Milliken 怎麼了？是人變多還是道路封閉？"
+        },
+        {
+          "text": "下星期有人要捐八十份便當",
+          "reply": {
+            "happened": "none",
+            "van": null,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "關於這批捐贈，請補充何時可以取餐、取餐後可以放多久。"
+        },
+        {
+          "text": "昨天三號車拋錨，今天已經修好",
+          "reply": {
+            "happened": "none",
+            "van": 3,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "聽起來已經解決了。現在還有什麼受影響？"
+        },
+        {
+          "text": "一號車提早送完回來了",
+          "reply": {
+            "happened": "none",
+            "van": 1,
+            "place": null,
+            "minutes": null,
+            "count": null
+          },
+          "rules": "leftAlone",
+          "withModel": "leftAlone",
+          "question": "1 號車怎麼了？是延誤還是故障？"
+        }
+      ]
+    }
   }
 }

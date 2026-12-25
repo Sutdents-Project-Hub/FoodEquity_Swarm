@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, MessageSquareText, Send } from 'lucide-react'
 import neighbourhoods from '../data/neighbourhoods.json' with { type: 'json' }
 import { askAfterModel, openChanges, readReport, soundsLike } from '../engine/own-report'
+import { askAfterSuggestion, needsSuggestion } from '../engine/intake-suggest'
 import type { IntakeContext, Reading } from '../engine/intake'
 import type { Disruption, World } from '../engine'
 import { disruptionName, siteName } from './format'
@@ -59,7 +60,8 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
     }
     const rules = { result: readReport(message, context), approximate: false }
     const open = capability ? openChanges(message, context) : []
-    if (!open.length) {
+    const lost = !!capability && !open.length && needsSuggestion(message, context)
+    if (!open.length && !lost) {
       setRead(rules)
       return
     }
@@ -70,12 +72,12 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
       const response = await fetch('/api/intake', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ message, kinds: open.map(change => change.type) }),
+        body: JSON.stringify(lost ? { message, suggest: true } : { message, kinds: open.map(change => change.type) }),
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(13_000)]),
       })
       if (!response.ok) throw new Error('Unable to read the message')
-      // The model only names what happened. That becomes a question with our own reading of the van, the site and the time.
-      const asked = askAfterModel(message, context, await response.json())
+      // What the model says is checked against the message and becomes a question with answers, never a change that is ready.
+      const asked = (lost ? askAfterSuggestion : askAfterModel)(message, context, await response.json())
       if (outstanding.current === request) setRead(asked ? { ...asked, approximate: false } : rules)
     } catch {
       if (outstanding.current === request && !request.signal.aborted) setRead(rules)
@@ -94,10 +96,11 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
     : t('Read by built-in rules', '由內建規則讀取')
   const helped = t('Van 3 ran over a nail, 25 minutes', '三號車輾到釘子，要二十五分鐘')
   const vague = t('The van is having trouble', '車子好像有狀況')
+  const casual = t('A church just dropped off 90 lasagnas', '有間教會剛送來九十份千層麵')
   const van = Math.min(2, world.vans.length)
   const site = siteName(world.sites[0])
   const examples = world.own ? [t(`Van ${van} is stuck, about 30 minutes`, `${van}號車塞車，大概晚30分鐘`), t(`20 more people at ${site}`, `${site}多了20人`), vague]
-    : w.locale === 'en-CA' ? [english, vague, capability ? helped : chinese] : [chinese, vague, capability ? helped : english]
+    : w.locale === 'en-CA' ? capability ? [english, casual, helped] : [english, vague, chinese] : capability ? [chinese, casual, helped] : [chinese, vague, english]
   const length = (choice: Disruption) => 'minutes' in choice && choice.minutes ? t(`${n(choice.minutes)} ${choice.minutes === 1 ? 'minute' : 'minutes'}`, `${n(choice.minutes)} 分鐘`) : undefined
   /** One answer is a yes. Several answers name only what sets them apart. */
   const answer = (choice: Disruption, choices: Disruption[]) => {
