@@ -79,7 +79,23 @@ After the rules were frozen, 64 new sentences, half English and half Chinese, we
 
 - **The rules ask too much.** Of the 35 clear reports, only 3 got a card straight away. Causes such as a burst water main were unknown words, so the rules asked.
 - **Zero is not a guarantee.** The same author wrote the sentences and the rules. Sentences written later to trick the rules did get wrong cards, for example a Chinese report that the meals in Van 2 had gone bad, read as a broken van. Those were fixed and moved to the tuned set, and real messages will be harder still. A person always confirms the change before it counts.
-- The optional model has not been measured this way.
+
+### With the optional model
+
+On 2026-12-25 `pnpm model:check` compared the same readings with and without `gpt-6-luna` at low reasoning effort. [The result](../web/bench/results/model-reading.json) is recorded with the model, the date and a hash of the reader.
+
+| Sentences | Sent to the model | Correct with rules only | Correct with the model | Wrong and ready to apply |
+| --- | --- | --- | --- | --- |
+| New words, held out, run once | 36 of 104 | 63 | 84 | 0 |
+| Earlier held-out sentences, run once | 3 of 64 | 57 | 57 | 0 |
+| New words, used to write the instructions | 52 of 100 | 58 | 83 | 0 |
+| Sentences the rules were written with | 16 of 465 | 464 | 459 | 0 |
+
+- **It adds words.** The new sentences describe setbacks in ways the rules do not know, such as a van that hit a deer. About half of them are traps, such as a van that needs a wash.
+- **It gives estimates sooner.** Five of the 465 sentences say "about 20 minutes" or similar. We had marked them "ask". The rules ask first, and the model goes straight to the card, which says the number is an estimate. That is why the count drops from 464 to 459.
+- **Our first design was worse than the rules.** The model used to write the whole change. On the same 465 sentences it got 115 of the 193 clear reports right and confirmed 14 it should have asked about, 9 of them without a warning. Now the rules read first and the model only names what happened.
+- **It repeats well.** The two example reports gave the right card in all five runs each, and "The van is having trouble" leads to a question from the rules.
+- **Limits.** One author wrote the sentences, the rules and the instructions. The rules changed after their own first run on the 64 sentences. The samples are small, an answer can change between runs, and OpenAI can change the model. The coordinator still confirms every change.
 
 ## What this cannot show
 

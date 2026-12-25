@@ -34,7 +34,7 @@ The same five steps are the video. Record at normal speed, start on the problem 
 | Aren't almost all food bank clients low income? | Yes. In a 2022 survey, 96% of Toronto food bank clients lived below the poverty line. Our low-income group is simulated: each neighbourhood's census rate times 1.65, about 23% of requests. The factor is our assumption that food banks serve more low-income people than live nearby on average. The group stands in for whichever group a food bank chooses to put first. |
 | What does "plan unchanged" mean? | The morning plan carries on and only the setback's own losses apply. For a breakdown, nobody takes over that van's stops. A real dispatcher may move some by phone, which would make the gain from replanning smaller. We have not tested that. |
 | Is the data real? | Neighbourhood shapes, population and low-income share are real. Sites, requests, costs and travel times are simulated. |
-| Where is the AI? | Separate agents read reports, bid for stops, recalculate the plan and return it when it fails. With a key set, GPT-6 Luna reads free-text reports, and the coordinator confirms each one before it counts. Built-in rules do the reading without a key. |
+| Where is the AI? | Separate agents read reports, bid for stops, recalculate the plan and return it when it fails. Built-in rules read the free-text reports. With a key set, GPT-6 Luna settles the ones they leave open: it says what happened, and the van, site and number always come from the message. On 104 new sentences this raised correct readings from 63 to 84, with no wrong change. The coordinator confirms each one before it counts. |
 
 ## Event facts
 

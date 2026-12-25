@@ -200,9 +200,16 @@ The in-app board uses five of the [Hermes Agent](https://github.com/NousResearch
 
 ## Optional language model
 
-`GET /api/intake` reports whether the server has enabled the optional OpenAI reader. `POST` sends the coordinator’s message and the permitted van and site context to the Responses API. The server validates the strict schema, then checks the proposed change with the same reader the built-in rules use. A van, site or number that the message does not state, or a doubt the model skipped, rejects the reply. Otherwise it returns a proposed change or a question in the report’s language. The interface labels the reader, supports cancellation and always requires explicit confirmation. Built-in rules take over if the service is disabled or fails. On a food bank's own day the built-in rules are the default, and a person must tick a box before a message and the site names go to OpenAI.
+`GET /api/intake` reports whether the server has enabled the optional OpenAI reader. The built-in rules always read first. The model is asked only when they leave something open that language can settle:
 
-The default model is `gpt-6-luna` with low reasoning effort. The 12-second call uses `store: false`. See [deployment](deployment.md) for privacy, spending controls and the live model check.
+- The rules do not know the words for what happened, as in "Van 3 ran over a nail, 25 minutes for a new tube".
+- The number is an estimate and the rules know no other reason to ask.
+
+`openChanges` in `own-report.ts` lists what is still possible, at most one change of each kind. Every van, site and number in that list comes from the message. The model gets the message and the list, and answers with one kind or "none". It has no field for a number, a name or free text, so it can neither change a value nor write on the page. A denial, a finished problem, a question or two changes in one message leave the list empty, and nothing is sent.
+
+If the model picks a change, the coordinator gets the card, marked as an estimate when the message gives one. If it answers "none", fails or takes too long, the question from the rules stays, with its one-tap answers. The interface labels the reader, supports cancellation and always requires explicit confirmation. On a food bank's own day only the built-in rules read, until a person ticks a box.
+
+The default model is `gpt-6-luna` with low reasoning effort. The 12-second call uses `store: false`. See [deployment](deployment.md) for privacy and spending controls, and [evaluation](evaluation.md#with-the-optional-model) for what it adds.
 
 ## Limits
 

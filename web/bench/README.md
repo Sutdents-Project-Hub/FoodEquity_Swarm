@@ -22,3 +22,5 @@ The paired comparison runs 200 distinct seeds and nine routing-policy combinatio
 ## Report reading
 
 `intake/tuned.json` holds the sentences the reading rules were written with, and `intake/held-out.json` holds sentences written after the rules were frozen. `pnpm intake:check` writes `results/intake-reading.json`. Its `heldOut.firstRun` is stored once and never replaced. `heldOut.current` appears when the rules have changed since then, and is no longer independent. The script stops if the held-out sentences are edited. To test new rules fairly, write a new set.
+
+`intake/new-words.json` describes setbacks in words the rules do not know, with as many traps, and was used to write the instructions for the optional model. `intake/new-words-held-out.json` was written at the same time and read once after they were final. `pnpm model:check --record` writes `tuned` in `results/model-reading.json` and makes paid calls. `--held-out` runs once and refuses a second time. `estimateCard` counts reports marked "ask" where the model gave the card with a warning that the number is an estimate.

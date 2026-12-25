@@ -10,7 +10,7 @@ These notes are for anyone changing this repository, person or coding agent.
 
 ## Facts to keep true
 
-- `web/` is a static Vite, React and TypeScript app. `web/api/intake.ts` is an optional server function that reads a report with an OpenAI model.
+- `web/` is a static Vite, React and TypeScript app. `web/api/intake.ts` is an optional server function that asks an OpenAI model about reports the built-in rules leave open.
 - `web/src/engine` plans, reviews and forecasts. It runs in a Web Worker and never depends on the interface.
 - `web/bench/results` holds recorded experiments. Results and the documents quote those files. Never type a number by hand.
 - Neighbourhood shapes, population and low-income share are real Toronto data. The demo's sites, requests, vans and costs are simulated and labelled. A food bank's own data stays in its browser, and its drive times and costs are labelled as estimates.
