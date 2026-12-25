@@ -192,6 +192,7 @@ The in-app board uses five of the [Hermes Agent](https://github.com/NousResearch
 - A change is ready to apply only when every word was explained, the van or site was named and the number was exact. Anything else becomes one question about that part, in the language of the message, with one-tap answers when a complete change can be offered.
 - These always lead to a question: denials, reports that are over, another day, plans, conditions, questions, requests, hearsay, estimates, ranges, corrections, two events in one message, a fault that is not the van itself, and text that looks like code or an order.
 - A tow truck's arrival is not a repair time, a head count is not an increase, and "expires in 30 minutes" counts from now while the plan counts from pickup.
+- "⅓ hour" is 20 minutes and "20 minutes plus 20 minutes" is 40. The same time twice without a word that adds them up leads to a question.
 - A breakdown without a repair time is read as out for the rest of the day. The card says so before anyone applies it.
 
 `own-report.ts` wraps these rules for site names of any kind. A name typed exactly as a site has it means that site. When two names differ only in simplified and traditional characters, capitals or spacing and the message fits neither exactly, it asks which one and shows the neighbourhood beside each. A report that corrects its own number offers both numbers, the latest one first. When only the first one can be read, it asks again without offering the number that was taken back. A number with a minus in front, also one after a colon or apart from its number, always leads to a question, and so does a number of guests after a dash that may be one. The dash after “sorry” or 更正 counts as a minus. A range such as 20-30 is no minus. What a message says of the food is kept apart from the van: food that went bad leads to a question and never offers a breakdown for it, and a breakdown with the food unharmed is still a breakdown. When the food of one van is fine and another van broke down, only the second one counts. The check of a model’s answer follows the same rules.
@@ -200,16 +201,20 @@ The in-app board uses five of the [Hermes Agent](https://github.com/NousResearch
 
 ## Optional language model
 
-`GET /api/intake` reports whether the server has enabled the optional OpenAI reader. The built-in rules always read first. The model is asked only when they leave something open that language can settle:
+`GET /api/intake` reports whether the server has enabled the optional OpenAI reader. The built-in rules always read first. The model helps with one kind of report: it names one van or one road, it states one exact time, and the only thing the rules do not understand is what happened, as in "Van 3 ran over a nail, 25 minutes".
 
-- The rules do not know the words for what happened, as in "Van 3 ran over a nail, 25 minutes for a new tube".
-- The number is an estimate and the rules know no other reason to ask.
+`openChanges` in `own-report.ts` decides that with `intake-open.ts`. Everything around the unknown words must be explained. Doubt, a near miss, a wish, an order, another day, a second event, a part of a site name or a missing time leaves the list empty, and nothing is sent.
 
-`openChanges` in `own-report.ts` lists what is still possible, at most one change of each kind. Every van, site and number in that list comes from the message. The model gets the message and the list, and answers with one kind or "none". It has no field for a number, a name or free text, so it can neither change a value nor write on the page. A denial, a finished problem, a question or two changes in one message leave the list empty, and nothing is sent.
+| Step | What it holds |
+| --- | --- |
+| Browser to server | The message as typed, and the kinds it can mean: late, broken down, road closed |
+| Server to OpenAI | The same two, with our instructions |
+| Answer | One kind or "none". There is no field for a number, a name or free text. |
+| On the page | A question with our own reading of the van, the site and the time: "Will Van 3 be out for 25 minutes?" |
 
-If the model picks a change, the coordinator gets the card, marked as an estimate when the message gives one. If it answers "none", fails or takes too long, the question from the rules stays, with its one-tap answers. The interface labels the reader, supports cancellation and always requires explicit confirmation. On a food bank's own day only the built-in rules read, until a person ticks a box.
+**A model's answer is never ready to apply.** No list of doubtful words can be complete, so the answer only leads to a question. Its pick is the first button, and the other possible answer stays beside it. A person taps one, checks the card and applies it. If the model answers "none", gives two answers, adds anything to its answer, fails or takes too long, the question from the rules stays.
 
-The default model is `gpt-6-luna` with low reasoning effort. The 12-second call uses `store: false`. See [deployment](deployment.md) for privacy and spending controls, and [evaluation](evaluation.md#with-the-optional-model) for what it adds.
+The interface labels the reader and supports cancellation. On a food bank's own day only the built-in rules read, until a person ticks a box. The default model is `gpt-6-luna` with low reasoning effort. The 12-second call uses `store: false`. See [deployment](deployment.md) for privacy and spending controls, and [evaluation](evaluation.md#with-the-optional-model) for what it adds.
 
 ## Limits
 

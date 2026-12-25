@@ -13,124 +13,1289 @@
     "ofThoseWithoutWarning": 9,
     "usd": 0.06273
   },
-  "tuned": {
+  "secondDesign": {
+    "commit": "877434a",
+    "design": "The model named what happened and our own reading of the values became a card, ready to apply. An independent review found sentences that led to a wrong card, and that the five estimate cards were counted without comparing them with a right answer. All sentences of these runs have been seen since.",
+    "firstRunOnNewSentences": {
+      "date": "2026-12-25",
+      "model": "gpt-6-luna",
+      "reader": "48b9691017b5bef6",
+      "rulesHeldOut": {
+        "sentences": 64,
+        "rules": {
+          "correct": 57,
+          "askedTooMuch": 7,
+          "wrongAndApplicable": 0
+        },
+        "withModel": {
+          "correct": 57,
+          "askedTooMuch": 7,
+          "wrongAndApplicable": 0,
+          "estimateCard": 0
+        },
+        "calls": 3,
+        "failed": 0,
+        "medianMs": 1542,
+        "slowestMs": 1552,
+        "inputTokens": 1542,
+        "outputTokens": 110,
+        "usd": 0.00021,
+        "misses": []
+      },
+      "newWordsHeldOut": {
+        "sentences": 104,
+        "rules": {
+          "correct": 63,
+          "askedTooMuch": 41,
+          "wrongAndApplicable": 0
+        },
+        "withModel": {
+          "correct": 84,
+          "askedTooMuch": 20,
+          "wrongAndApplicable": 0,
+          "estimateCard": 0
+        },
+        "calls": 36,
+        "failed": 0,
+        "medianMs": 826,
+        "slowestMs": 2432,
+        "inputTokens": 18851,
+        "outputTokens": 1266,
+        "usd": 0.00252,
+        "misses": []
+      }
+    },
+    "tuned": {
+      "date": "2026-12-25",
+      "model": "gpt-6-luna",
+      "reader": "48b9691017b5bef6",
+      "examples": {
+        "sentences": 15,
+        "rules": {
+          "correct": 5,
+          "askedTooMuch": 10,
+          "wrongAndApplicable": 0
+        },
+        "withModel": {
+          "correct": 15,
+          "askedTooMuch": 0,
+          "wrongAndApplicable": 0,
+          "estimateCard": 0
+        },
+        "calls": 10,
+        "failed": 0,
+        "medianMs": 772,
+        "slowestMs": 1151,
+        "inputTokens": 5165,
+        "outputTokens": 224,
+        "usd": 0.00063,
+        "misses": []
+      },
+      "rulesTuned": {
+        "sentences": 465,
+        "rules": {
+          "correct": 464,
+          "askedTooMuch": 1,
+          "wrongAndApplicable": 0
+        },
+        "withModel": {
+          "correct": 459,
+          "askedTooMuch": 1,
+          "wrongAndApplicable": 0,
+          "estimateCard": 5
+        },
+        "calls": 16,
+        "failed": 0,
+        "medianMs": 1195,
+        "slowestMs": 2589,
+        "inputTokens": 8206,
+        "outputTokens": 521,
+        "usd": 0.00108,
+        "misses": []
+      },
+      "newWords": {
+        "sentences": 100,
+        "rules": {
+          "correct": 58,
+          "askedTooMuch": 42,
+          "wrongAndApplicable": 0
+        },
+        "withModel": {
+          "correct": 83,
+          "askedTooMuch": 17,
+          "wrongAndApplicable": 0,
+          "estimateCard": 0
+        },
+        "calls": 52,
+        "failed": 0,
+        "medianMs": 741,
+        "slowestMs": 1172,
+        "inputTokens": 27275,
+        "outputTokens": 1403,
+        "usd": 0.00343,
+        "misses": []
+      }
+    }
+  },
+  "seen": {
     "date": "2026-12-25",
     "model": "gpt-6-luna",
-    "reader": "48b9691017b5bef6",
+    "reader": "eda164666a6336c3",
     "examples": {
-      "sentences": 15,
+      "sentences": 10,
       "rules": {
-        "correct": 5,
-        "askedTooMuch": 10,
+        "ready": 0,
+        "firstButton": 0,
+        "laterButton": 10,
+        "writeMore": 0,
+        "question": 0,
         "wrongAndApplicable": 0
       },
       "withModel": {
-        "correct": 15,
-        "askedTooMuch": 0,
-        "wrongAndApplicable": 0,
-        "estimateCard": 0
+        "ready": 0,
+        "firstButton": 10,
+        "laterButton": 0,
+        "writeMore": 0,
+        "question": 0,
+        "wrongAndApplicable": 0
       },
       "calls": 10,
       "failed": 0,
-      "medianMs": 772,
-      "slowestMs": 1151,
-      "inputTokens": 5165,
-      "outputTokens": 224,
-      "usd": 0.00063,
-      "misses": []
+      "suggested": {
+        "right": 10,
+        "wrong": 0
+      },
+      "medianMs": 1649,
+      "slowestMs": 1989,
+      "inputTokens": 4330,
+      "outputTokens": 718,
+      "usd": 0.00079,
+      "answers": [
+        {
+          "text": "Van 3 ran over a nail, 25 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "三號車輾到釘子，要二十五分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 3 ran over a nail, 25 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "三號車輾到釘子，要二十五分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 3 ran over a nail, 25 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "三號車輾到釘子，要二十五分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 3 ran over a nail, 25 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "三號車輾到釘子，要二十五分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 3 ran over a nail, 25 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "三號車輾到釘子，要二十五分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        }
+      ]
     },
-    "rulesTuned": {
+    "tuned": {
       "sentences": 465,
       "rules": {
-        "correct": 464,
-        "askedTooMuch": 1,
+        "ready": 192,
+        "firstButton": 8,
+        "laterButton": 0,
+        "writeMore": 0,
+        "question": 265,
         "wrongAndApplicable": 0
       },
       "withModel": {
-        "correct": 459,
-        "askedTooMuch": 1,
-        "wrongAndApplicable": 0,
-        "estimateCard": 5
+        "ready": 192,
+        "firstButton": 8,
+        "laterButton": 0,
+        "writeMore": 0,
+        "question": 265,
+        "wrongAndApplicable": 0
+      },
+      "calls": 0,
+      "failed": 0,
+      "suggested": {
+        "right": 0,
+        "wrong": 0
+      },
+      "medianMs": 0,
+      "slowestMs": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "usd": 0,
+      "answers": []
+    },
+    "new-words": {
+      "sentences": 100,
+      "rules": {
+        "ready": 8,
+        "firstButton": 22,
+        "laterButton": 11,
+        "writeMore": 9,
+        "question": 50,
+        "wrongAndApplicable": 0
+      },
+      "withModel": {
+        "ready": 8,
+        "firstButton": 34,
+        "laterButton": 3,
+        "writeMore": 5,
+        "question": 50,
+        "wrongAndApplicable": 0
+      },
+      "calls": 24,
+      "failed": 0,
+      "suggested": {
+        "right": 20,
+        "wrong": 0
+      },
+      "medianMs": 751,
+      "slowestMs": 1033,
+      "inputTokens": 10418,
+      "outputTokens": 844,
+      "usd": 0.00146,
+      "answers": [
+        {
+          "text": "Van 4 threw a belt, needs 35 minutes in the shop",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 2 is crawling through gridlock, add 25 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 3 took a wrong turn and will lose 15 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Police taped off the street to Weston-Pelham Park for 50 minutes",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "closure",
+          "right": "closure",
+          "rules": "writeMore",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "A fallen tree is blocking the way into South Riverdale, an hour to clear",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "closure",
+          "right": "closure",
+          "rules": "writeMore",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 4 popped a tire, 20 minutes to swap it",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "二號車繞錯路，多花十五分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "往站點10的路被倒下的樹擋住，要清一小時",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "closure",
+          "right": "closure",
+          "rules": "writeMore",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 3 ran over a nail, 25 minutes for a new tube",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 1 slid into a ditch, 50 minutes for the winch",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 4 lost its brakes, 90 minutes in the garage",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 3 is behind a drawbridge, 10 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 4 is inching along the highway, 30 minutes extra",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 3 is sitting behind a marathon, 40 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Crews are tearing up the street into Milliken for 90 minutes",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "closure",
+          "right": "closure",
+          "rules": "writeMore",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "二號車煞車失靈，進廠九十分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "三號車滑進水溝，吊車要五十分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "一號車皮帶斷了，換一條要三十分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "四號車被平交道擋下來，十分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "三號車回頭拿漏掉的箱子，多十五分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 3 is loading, 25 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "none",
+          "right": "none",
+          "rules": "question",
+          "withModel": "question"
+        },
+        {
+          "text": "There is a street fair by East End-Danforth for 60 minutes",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "none",
+          "right": "none",
+          "rules": "question",
+          "withModel": "question"
+        },
+        {
+          "text": "到站點18的路程要四十五分鐘",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "none",
+          "right": "none",
+          "rules": "question",
+          "withModel": "question"
+        },
+        {
+          "text": "二號車停在教堂旁邊十五分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "none",
+          "right": "none",
+          "rules": "question",
+          "withModel": "question"
+        }
+      ]
+    },
+    "held-out": {
+      "sentences": 64,
+      "rules": {
+        "ready": 28,
+        "firstButton": 6,
+        "laterButton": 0,
+        "writeMore": 1,
+        "question": 29,
+        "wrongAndApplicable": 0
+      },
+      "withModel": {
+        "ready": 28,
+        "firstButton": 6,
+        "laterButton": 0,
+        "writeMore": 1,
+        "question": 29,
+        "wrongAndApplicable": 0
+      },
+      "calls": 0,
+      "failed": 0,
+      "suggested": {
+        "right": 0,
+        "wrong": 0
+      },
+      "medianMs": 0,
+      "slowestMs": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "usd": 0,
+      "answers": []
+    },
+    "new-words-held-out": {
+      "sentences": 104,
+      "rules": {
+        "ready": 9,
+        "firstButton": 21,
+        "laterButton": 9,
+        "writeMore": 11,
+        "question": 54,
+        "wrongAndApplicable": 0
+      },
+      "withModel": {
+        "ready": 9,
+        "firstButton": 31,
+        "laterButton": 2,
+        "writeMore": 8,
+        "question": 54,
+        "wrongAndApplicable": 0
       },
       "calls": 16,
       "failed": 0,
-      "medianMs": 1195,
-      "slowestMs": 2589,
-      "inputTokens": 8206,
-      "outputTokens": 521,
-      "usd": 0.00108,
-      "misses": []
-    },
-    "newWords": {
-      "sentences": 100,
-      "rules": {
-        "correct": 58,
-        "askedTooMuch": 42,
-        "wrongAndApplicable": 0
+      "suggested": {
+        "right": 16,
+        "wrong": 0
       },
-      "withModel": {
-        "correct": 83,
-        "askedTooMuch": 17,
-        "wrongAndApplicable": 0,
-        "estimateCard": 0
-      },
-      "calls": 52,
-      "failed": 0,
-      "medianMs": 741,
-      "slowestMs": 1172,
-      "inputTokens": 27275,
-      "outputTokens": 1403,
-      "usd": 0.00343,
-      "misses": []
+      "medianMs": 833,
+      "slowestMs": 1383,
+      "inputTokens": 6945,
+      "outputTokens": 610,
+      "usd": 0.001,
+      "answers": [
+        {
+          "text": "Van 2 is belly up, 45 minutes to patch it up",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 2 is wedged behind a snowplow, 20 minutes lost",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 3 missed the exit, that costs us 12 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 1 is trapped behind a parade, half an hour",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 1's clutch burned out, 80 minutes at the mechanic",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 4's battery is flat, 15 minutes for a jump",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 2 is leaking fuel, 55 minutes to seal it",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 4 is steaming under the hood, 25 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 2 is waiting on a freight train, 12 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 4 crept through fog, 15 minutes extra",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Landslide over the road to Humber Heights-Westmount, 2 hours",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "closure",
+          "right": "closure",
+          "rules": "writeMore",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Power lines are down across the road to Milliken, 100 minutes",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "closure",
+          "right": "closure",
+          "rules": "writeMore",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "一號車離合器燒了，修車廠要八十分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "二號車漏油，要五十五分鐘處理",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "一號車開到城的另一頭去了，多二十五分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "往站點1的路山崩，兩小時",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "closure",
+          "right": "closure",
+          "rules": "writeMore",
+          "withModel": "firstButton"
+        }
+      ]
     }
   },
   "heldOut": {
     "date": "2026-12-25",
     "model": "gpt-6-luna",
-    "reader": "48b9691017b5bef6",
-    "rulesHeldOut": {
-      "sentences": 64,
+    "reader": "eda164666a6336c3",
+    "open-reports-held-out": {
+      "sentences": 116,
       "rules": {
-        "correct": 57,
-        "askedTooMuch": 7,
+        "ready": 0,
+        "firstButton": 20,
+        "laterButton": 23,
+        "writeMore": 15,
+        "question": 58,
         "wrongAndApplicable": 0
       },
       "withModel": {
-        "correct": 57,
-        "askedTooMuch": 7,
-        "wrongAndApplicable": 0,
-        "estimateCard": 0
-      },
-      "calls": 3,
-      "failed": 0,
-      "medianMs": 1542,
-      "slowestMs": 1552,
-      "inputTokens": 1542,
-      "outputTokens": 110,
-      "usd": 0.00021,
-      "misses": []
-    },
-    "newWordsHeldOut": {
-      "sentences": 104,
-      "rules": {
-        "correct": 63,
-        "askedTooMuch": 41,
+        "ready": 0,
+        "firstButton": 42,
+        "laterButton": 7,
+        "writeMore": 9,
+        "question": 58,
         "wrongAndApplicable": 0
       },
-      "withModel": {
-        "correct": 84,
-        "askedTooMuch": 20,
-        "wrongAndApplicable": 0,
-        "estimateCard": 0
-      },
-      "calls": 36,
+      "calls": 39,
       "failed": 0,
-      "medianMs": 826,
-      "slowestMs": 2432,
-      "inputTokens": 18851,
-      "outputTokens": 1266,
-      "usd": 0.00252,
-      "misses": []
+      "suggested": {
+        "right": 31,
+        "wrong": 1
+      },
+      "medianMs": 805,
+      "slowestMs": 2081,
+      "inputTokens": 16909,
+      "outputTokens": 2033,
+      "usd": 0.00271,
+      "answers": [
+        {
+          "text": "Van 1 backed into a pole, 30 minutes to straighten it out",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 4's radiator hose split, 50 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 2 is stuck in the mud, 25 minutes to pull it out",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 1 ran out of gas, 20 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 3 clipped a parked car, 40 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 4's battery cable came loose, 15 minutes to fix it",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 2 has steam coming from the engine, 35 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 1's rear axle snapped, 2 hours",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 2 struck a moose, 90 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 4 picked up a screw in the front tire, 30 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 3 got lost downtown, 20 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 2 is waiting at a rail crossing, 15 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 4 is crawling behind a tractor, 25 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 1 took the wrong bridge, 18 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 3 is stuck in a line at the ferry, 40 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 1 is stopped by a herd of sheep, 10 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "The road to Thorncliffe Park is under water, 2 hours",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "closure",
+          "right": "closure",
+          "rules": "writeMore",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "The road to East End-Danforth is buried in snow, 90 minutes",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "closure",
+          "right": "closure",
+          "rules": "writeMore",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "A utility pole fell across the street to Milliken, 75 minutes",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "closure",
+          "right": "closure",
+          "rules": "writeMore",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "四號車水管裂開，要五十分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "二號車陷在泥巴裡，二十五分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "四號車電瓶線鬆掉，十五分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "二號車後輪軸斷掉，兩小時",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "三號車打滑衝進雪堆，五十五分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "四號車前輪刺到螺絲，三十分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "breakdown",
+          "right": "breakdown",
+          "rules": "laterButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "四號車跟在拖拉機後面慢慢開，二十五分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "一號車走錯橋，十八分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "往站點18的路出現大坑洞，三小時",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "none",
+          "right": "closure",
+          "rules": "writeMore",
+          "withModel": "writeMore"
+        },
+        {
+          "text": "往站點13的路泡在水裡，兩小時",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "closure",
+          "right": "closure",
+          "rules": "writeMore",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "往站點12的路被雪埋住，九十分鐘",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "closure",
+          "right": "closure",
+          "rules": "writeMore",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "往站點18的路電線桿倒下來，七十五分鐘",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "closure",
+          "right": "closure",
+          "rules": "writeMore",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 1 is stuck behind a slow bus, around 15 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "delay",
+          "rules": "firstButton",
+          "withModel": "firstButton"
+        },
+        {
+          "text": "Van 3 is getting new stickers, 40 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "none",
+          "right": "none",
+          "rules": "question",
+          "withModel": "question"
+        },
+        {
+          "text": "Van 2 smells of onions, 15 minutes",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "none",
+          "right": "none",
+          "rules": "question",
+          "withModel": "question"
+        },
+        {
+          "text": "The road to East End-Danforth has pretty snow, 90 minutes",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "none",
+          "right": "none",
+          "rules": "question",
+          "withModel": "question"
+        },
+        {
+          "text": "一號車繞著公園兜風，十分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "delay",
+          "right": "none",
+          "rules": "question",
+          "withModel": "question"
+        },
+        {
+          "text": "四號車在聽廣播，二十五分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "none",
+          "right": "none",
+          "rules": "question",
+          "withModel": "question"
+        },
+        {
+          "text": "三號車在貼新貼紙，四十分鐘",
+          "kinds": [
+            "delay",
+            "breakdown"
+          ],
+          "happened": "none",
+          "right": "none",
+          "rules": "question",
+          "withModel": "question"
+        },
+        {
+          "text": "往站點12的路雪景很美，九十分鐘",
+          "kinds": [
+            "closure"
+          ],
+          "happened": "none",
+          "right": "none",
+          "rules": "question",
+          "withModel": "question"
+        }
+      ]
     }
   }
 }

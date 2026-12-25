@@ -82,20 +82,23 @@ After the rules were frozen, 64 new sentences, half English and half Chinese, we
 
 ### With the optional model
 
-On 2026-12-25 `pnpm model:check` compared the same readings with and without `gpt-6-luna` at low reasoning effort. [The result](../web/bench/results/model-reading.json) is recorded with the model, the date and a hash of the reader.
+The model never makes a change ready to apply. It turns an open question into a suggestion. So `pnpm model:check` counts where the right change is after one message: ready, on the first button of the question, on a later button, or not offered at all. It ran on 2026-12-25 with `gpt-6-luna` at low reasoning effort. [The result](../web/bench/results/model-reading.json) holds every answer the model gave.
 
-| Sentences | Sent to the model | Correct with rules only | Correct with the model | Wrong and ready to apply |
+| Sentences | With a right change | Sent to the model | On the first button: rules, with model | Not offered: rules, with model |
 | --- | --- | --- | --- | --- |
-| New words, held out, run once | 36 of 104 | 63 | 84 | 0 |
-| Earlier held-out sentences, run once | 3 of 64 | 57 | 57 | 0 |
-| New words, used to write the instructions | 52 of 100 | 58 | 83 | 0 |
-| Sentences the rules were written with | 16 of 465 | 464 | 459 | 0 |
+| Open reports, held out, run once | 58 of 116 | 39 | 20, **42** | 15, **9** |
+| New words, seen before | 50 of 104 | 16 | 21, 31 | 11, 8 |
+| New words, used to write the instructions | 50 of 100 | 24 | 22, 34 | 9, 5 |
+| Earlier held-out sentences, seen before | 35 of 64 | 0 | 6, 6 | 1, 1 |
+| Sentences the rules were written with | 200 of 465 | 0 | 8, 8 | 0, 0 |
 
-- **It adds words.** The new sentences describe setbacks in ways the rules do not know, such as a van that hit a deer. About half of them are traps, such as a van that needs a wash.
-- **It gives estimates sooner.** Five of the 465 sentences say "about 20 minutes" or similar. We had marked them "ask". The rules ask first, and the model goes straight to the card, which says the number is an estimate. That is why the count drops from 464 to 459.
-- **Our first design was worse than the rules.** The model used to write the whole change. On the same 465 sentences it got 115 of the 193 clear reports right and confirmed 14 it should have asked about, 9 of them without a warning. Now the rules read first and the model only names what happened.
-- **It repeats well.** The two example reports gave the right card in all five runs each, and "The van is having trouble" leads to a question from the rules.
-- **Limits.** One author wrote the sentences, the rules and the instructions. The rules changed after their own first run on the 64 sentences. The samples are small, an answer can change between runs, and OpenAI can change the model. The coordinator still confirms every change.
+No sentence in any set led to a wrong change that was ready to apply, with or without the model.
+
+- **It saves reading, not a decision.** On the held-out sentences the rules already had the right change on some button in 43 of 58 reports. The model raises that to 49 and puts it first more often. The person still taps and confirms.
+- **It can be wrong.** On the held-out sentences it suggested the right change 31 times and a wrong one once: a van that drives around a park for fun, read as late. It missed one closed road. The other half of the sentences are traps, and most never reach the model.
+- **The new sentences were written before** the rules for what to send and the instructions were changed, and read once after both were final.
+- **Two earlier designs were unsafe.** First the model wrote the whole change. On the 465 sentences it got 115 of the 193 clear reports right and confirmed 14 it should have asked about. Then it only named what happened, and that became a card ready to apply. We recorded 84 of 104 correct and no wrong card, but an independent review found sentences such as "Van 2 hit a deer last year, 20 minutes" that could give a wrong card, and a flaw in how we counted estimates. [`tests/intake-model.test.ts`](../web/tests/intake-model.test.ts) keeps all of them, and mixes doubt, other times and second events with unknown words at random.
+- **Limits.** One author wrote the sentences, the rules and the instructions. The samples are small, an answer can change between runs, and OpenAI can change the model.
 
 ## What this cannot show
 
