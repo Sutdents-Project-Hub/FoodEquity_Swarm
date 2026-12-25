@@ -168,9 +168,10 @@ function outcome(day: DayState): Plan {
 
 /** Carries on with a plan after a setback, without asking anyone. The vans on the road and the ones still to leave all do as planned. */
 function unchangedPlan(plan: Plan, previous: DayState, { snapshot }: DayState): Plan {
-  const { trips, ...road } = roadOf(previous)
-  const { carried, causes } = carryOn(previous.approved ? trips : plan.trips, { ...road, effects: snapshot.effects })
+  const road = roadOf(previous)
+  const planned = previous.approved ? road.planned : plan.trips.filter(trip => !road.out.some(({ vanId, loadAt }) => vanId === trip.vanId && loadAt === trip.loadAt))
+  const { underway, planned: later, causes } = carryOn({ ...road, planned, effects: snapshot.effects })
   const { change } = snapshot.effects.at(-1)!
   if (change.type === 'surge') causes.set(change.siteId, 'unplanned')
-  return settle(plan, snapshot, carried.map(({ trip }) => trip), causes)
+  return settle(plan, snapshot, [...underway, ...later], causes)
 }

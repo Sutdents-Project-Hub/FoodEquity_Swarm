@@ -47,8 +47,11 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
   const stopOrder = new Map<string, { vanId: string; order: number }>()
   const previousTrips = new Map<string, { returnAt: number; count: number }>()
   const stopIds = new Set<string>()
+  /** When each van that is out is back at the depot, with everything on board. */
+  const backAt = new Map<string, number>()
   const loads: { batchId: string; meals: number; time: number; vanId: string }[] = []
-  let cost = snapshot.accruedCost + (world.backup ? parameters.backupFixedCost : 0)
+  /** Money that no plan can bring back. */
+  let committed = snapshot.accruedCost + (world.backup ? parameters.backupFixedCost : 0)
   let onTime = 0
   let late = 0
   let lowIncomeOnTime = 0
@@ -82,11 +85,50 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
     served.set(siteId, delivered)
   }
 
+  /** When a van can drive again. It and its driver are counted apart: a repair can be done before the driver's day begins. */
+  function drivesFrom(vanId: string, shiftStart: number) {
+    let driverFrom = shiftStart
+    let unavailableUntil = driverFrom
+    let repairUnknown = false
+    for (const { change, at } of effects) {
+      if (change.type === 'breakdown' && change.vanId === vanId) {
+        if (change.minutes === undefined) repairUnknown = true
+        else {
+          unavailableUntil = (repairUnknown ? at : Math.max(at, unavailableUntil)) + change.minutes
+          repairUnknown = false
+        }
+      } else if (change.type === 'delay' && change.vanId === vanId) {
+        driverFrom = Math.max(at, driverFrom) + change.minutes
+        unavailableUntil = Math.max(at, unavailableUntil) + change.minutes
+      }
+      unavailableUntil = Math.max(unavailableUntil, driverFrom)
+    }
+    return repairUnknown ? 1440 : unavailableUntil
+  }
+
+  // The way home of vans without a stop left is paid whatever the plan is. It is driven again here.
+  for (const { vanId, anchor, start, legs, returnAt } of snapshot.homeward) {
+    const van = world.vans.find(candidate => candidate.id === vanId)!
+    const km = kilometres(anchor, world.depot.point)
+    const earliest = Math.max(legs[0].depart, world.now, drivesFrom(vanId, van.shift[0])) + drivingMinutes(km - 1e-6, speed)
+    if (returnAt < earliest) fail('return', `${vanId} cannot be back before ${earliest}.`, vanId)
+    backAt.set(vanId, Math.max(returnAt, earliest))
+    if (backAt.get(vanId)! < 1440) committed += km * van.costPerKm + (backAt.get(vanId)! - start) * van.costPerHour / 60
+  }
+  for (const { vanId, stops } of snapshot.underway) {
+    const last = stops.at(-1)!
+    const site = world.sites.find(candidate => candidate.id === last.siteId)!
+    backAt.set(vanId, last.arrive + stay + drivingMinutes(kilometres(site.point, world.depot.point), speed))
+  }
+  let cost = committed
+  // Meals cannot be at the depot before the van that carries them.
+  const holds = snapshot.holds.map(hold => ({ ...hold, until: Math.max(hold.until, backAt.get(hold.vanId) ?? 0) }))
+
   for (const receipt of receipts) processPortions(receipt.portions, receipt.at, receipt.siteId, receipt.vanId)
   const alreadyDelivered = new Map(used)
   const available = world.stock.reduce((sum, batch) => {
     if (batch.useBy < world.now) return sum
-    const stranded = snapshot.holds.reduce((count, hold) =>
+    const stranded = holds.reduce((count, hold) =>
       count + (hold.batchId === batch.id && hold.until > batch.useBy ? hold.meals : 0), 0)
     return sum + Math.max(0, batch.meals - (alreadyDelivered.get(batch.id) ?? 0) - stranded)
   }, 0)
@@ -110,25 +152,8 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
     const stopsSeen = new Set<string>()
     const depot = world.depot.point
     const origin = moving ? trip.anchor : previous ? depot : anchors[vanId]?.point ?? depot
-    // The van and its driver are counted apart. A repair can make the van ready before the driver's day begins.
-    let driverFrom = van.shift[0]
-    let unavailableUntil = driverFrom
-    let repairUnknown = false
-    for (const { change, at } of effects) {
-      if (change.type === 'breakdown' && change.vanId === vanId) {
-        if (change.minutes === undefined) repairUnknown = true
-        else {
-          unavailableUntil = (repairUnknown ? at : Math.max(at, unavailableUntil)) + change.minutes
-          repairUnknown = false
-        }
-      } else if (change.type === 'delay' && change.vanId === vanId) {
-        driverFrom = Math.max(at, driverFrom) + change.minutes
-        unavailableUntil = Math.max(at, unavailableUntil) + change.minutes
-      }
-      unavailableUntil = Math.max(unavailableUntil, driverFrom)
-    }
-    if (repairUnknown) unavailableUntil = 1440
-    const earliest = moving ? world.now : Math.max(world.now, unavailableUntil, previous?.returnAt ?? anchors[vanId]?.until ?? world.now)
+    const unavailableUntil = drivesFrom(vanId, van.shift[0])
+    const earliest = moving ? world.now : Math.max(world.now, unavailableUntil, previous?.returnAt ?? Math.max(anchors[vanId]?.until ?? 0, backAt.get(vanId) ?? 0))
     if (trip.start < earliest || (moving && trip.stops[0].arrive < unavailableUntil)) fail('availability', `${vanId} cannot start before ${earliest}.`, vanId)
     if (origin.some((value, index) => value !== trip.anchor[index])) fail('position', 'Trip starts from the wrong position.', vanId)
     let km = moving ? 0 : kilometres(origin, depot)
@@ -196,7 +221,7 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
 
   for (const load of loads.sort((a, b) => a.time - b.time)) {
     const batch = batches.get(load.batchId)!
-    const unreturned = snapshot.holds.filter(hold => hold.batchId === load.batchId && hold.until > load.time)
+    const unreturned = holds.filter(hold => hold.batchId === load.batchId && hold.until > load.time)
       .reduce((sum, hold) => sum + hold.meals, 0)
     const totalLoaded = (alreadyDelivered.get(load.batchId) ?? 0) + load.meals
     if (totalLoaded > batch.meals - unreturned) {
@@ -275,7 +300,7 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
     fail('summary', 'Published totals do not match the independent count.')
   }
   // No limit can bring back money for vans that are on the road. It then stops every trip that has not left.
-  const spent = onRoad.length ? onRoad.reduce((sum, trip) => sum + trip.cost, snapshot.accruedCost + (world.backup ? parameters.backupFixedCost : 0)) : 0
+  const spent = onRoad.length || snapshot.homeward.length ? onRoad.reduce((sum, trip) => sum + trip.cost, committed) : 0
   if (plan.options.dailyBudget !== undefined && cost - Math.max(plan.options.dailyBudget, spent) > 1e-7) {
     const overBy = cost - plan.options.dailyBudget
     issues.push({ code: 'budget', message: `The plan is CAD ${overBy.toFixed(2)} over the daily budget.`, overBy })

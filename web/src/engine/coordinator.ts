@@ -2,7 +2,7 @@ import { z } from 'zod'
 import {
   asReceipts, commandSchema, id, minute, optionsDefault, optionsSchema, outstanding, total, worldSchema, zero,
 } from './model'
-import type { Demand, Disruption, Effect, Leg, Options, Plan, Point, Portion, Receipt, Snapshot, Stop, Trip, Unmet, World } from './model'
+import type { Cargo, Demand, Disruption, Effect, Leg, Options, Plan, Point, Portion, Receipt, Snapshot, Stop, Trip, Unmet, World } from './model'
 import { carryOn } from './carry-on'
 import type { Road } from './carry-on'
 import { dayEnd, paceOf } from './hours'
@@ -11,7 +11,7 @@ import { targetsFor } from './policy'
 import { reviewPlan } from './review'
 import type { Review, ReviewIssue } from './review'
 import { planRoutes } from './routing'
-import { availableAt, createWorld, distance, initialSnapshot, inventory, travelTime } from './world'
+import { createWorld, distance, initialSnapshot, inventory, travelTime } from './world'
 
 export const agentSchema = z.enum(['Intake', 'Planning', 'Review', 'Oversight', 'Coordinator', 'Driver'])
 export const statusSchema = z.enum(['ready', 'running', 'review', 'blocked', 'done'])
@@ -180,12 +180,12 @@ export function comparePolicies(state: DayState, routing = state.options.routing
 }
 
 /** The trips that vans are making: those of the approved plan or, while it is suspended, the ones that had already left. */
-const onRoad = ({ approved, snapshot }: DayState) => approved?.plan.trips ?? snapshot.underway
+const onRoad = ({ approved, snapshot }: DayState) => [...snapshot.homeward, ...approved?.plan.trips ?? snapshot.underway]
 /** The stops of a trip that nobody confirmed yet. */
 const pendingOn = ({ approved, snapshot }: DayState, trip: Trip) => trip.stops.filter(stop =>
   !snapshot.receipts.some(receipt => receipt.taskId === approved?.taskId && receipt.stopId === stop.id))
 /** The time to work with for a van. One that waits for a confirmation is still at that stop. */
-const clockOf = (state: DayState, vanId: string) => Math.min(state.snapshot.world.now,
+const clockOf = (state: DayState, vanId: string, now = state.snapshot.world.now) => Math.min(now,
   onRoad(state).flatMap(trip => trip.vanId === vanId ? pendingOn(state, trip) : []).at(0)?.arrive ?? Infinity)
 
 function tripPosition(state: DayState, vanId: string): Point {
@@ -215,103 +215,74 @@ export function vanPositions(state: DayState) {
   return state.snapshot.world.vans.map(van => ({ vanId: van.id, point: tripPosition(state, van.id) }))
 }
 
+/** What the trips so far cost: the road behind each van, and the time since it started. */
 function accruedTripCost(state: DayState) {
   const { world } = state.snapshot
+  // When the day is over, a van that is still out has to come home all the same.
+  const now = world.now >= dayEnd(world) ? 1440 : world.now
   return onRoad(state).reduce((cost, trip) => {
     const van = world.vans.find(van => van.id === trip.vanId)!
-    const drivingClock = clockOf(state, van.id)
-    if (drivingClock < trip.start) return cost
+    const drivingClock = clockOf(state, van.id, now)
+    // A van that is out for the day costs nothing more.
+    if (drivingClock < trip.start || trip.returnAt >= 1440) return cost
     const length = trip.legs.reduce((sum, leg) => sum + distance(leg.from, leg.to) * driven(leg, drivingClock), 0)
     const servedUntil = pendingOn(state, trip).length ? van.shift[1] : trip.returnAt
-    const elapsed = Math.max(0, Math.min(world.now, servedUntil) - trip.start)
+    const elapsed = Math.max(0, Math.min(now, servedUntil) - trip.start)
     return cost + length * van.costPerKm + elapsed * van.costPerHour / 60
   }, 0)
 }
 
-function extendCargoHolds(state: DayState, effects: Effect[]) {
-  const { world } = state.snapshot
-  return state.snapshot.holds.filter(hold => hold.until > world.now).map(hold => {
-    const van = world.vans.find(van => van.id === hold.vanId)!
-    const point = state.snapshot.anchors[hold.vanId]?.point ?? world.depot.point
-    const current = availableAt(van, state.snapshot.effects, world.now)
-    const revised = availableAt(van, effects, world.now)
-    if (revised === current) return hold
-    const home = revised + travelTime(distance(point, world.depot.point), world)
-    // A repair time reported for a van that was out for the day brings its cargo back sooner.
-    return { ...hold, until: revised > current ? Math.max(hold.until, home) : home }
-  })
-}
+const sameTrip = (trip: Trip) => (other: Trip) => other.vanId === trip.vanId && other.loadAt === trip.loadAt
 
-/** Where the day's trips stand: which stops are still to make, where each van is and which trips have left. */
-export function roadOf(state: DayState): Pick<Road, 'world' | 'before' | 'at' | 'left'> & { trips: Trip[] } {
+/** Where the day's trips stand: which vans are out, where they are, what is on board, and which trips have not left. */
+export function roadOf(state: DayState, late?: Receipt): Omit<Road, 'effects'> {
   const { approved, snapshot } = state
+  const { world, underway, homeward } = snapshot
+  const receipts = late ? [...snapshot.receipts, late] : snapshot.receipts
+  const pending = (trip: Trip): Trip => ({ ...trip, stops: pendingOn(state, trip).filter(stop => stop.id !== late?.stopId) })
+  const [left, planned] = approved
+    ? [true, false].map(gone => approved.plan.trips.filter(trip => trip.depart <= clockOf(state, trip.vanId) === gone))
+    : [underway, snapshot.planned?.trips ?? []]
+  const out = [...homeward, ...left].filter(trip => trip.returnAt > clockOf(state, trip.vanId))
+  const spare: Cargo[] = snapshot.holds.filter(({ vanId }) => out.some(trip => trip.vanId === vanId && [...underway, ...homeward].some(sameTrip(trip))))
+  // A driver who handed over less than planned still has the rest.
+  for (const { vanId, stops } of out) for (const stop of stops) {
+    const receipt = approved && receipts.find(receipt => receipt.taskId === approved.taskId && receipt.stopId === stop.id)
+    if (receipt) for (const { batchId, group, meals } of stop.portions) {
+      const given = receipt.portions.find(portion => portion.batchId === batchId && portion.group === group)?.meals ?? 0
+      if (given < meals) spare.push({ vanId, batchId, meals: meals - given })
+    }
+  }
   return {
-    world: snapshot.world, before: snapshot.effects,
+    world, receipts, before: snapshot.effects, spare, out: out.map(pending), planned: planned.map(pending),
     at: Object.fromEntries(vanPositions(state).map(({ vanId, point }) => [vanId, point])),
-    left: trip => approved ? trip.depart <= clockOf(state, trip.vanId)
-      : snapshot.underway.some(other => other.vanId === trip.vanId && other.loadAt === trip.loadAt),
-    trips: approved ? approved.plan.trips.map(trip => ({ ...trip, stops: pendingOn(state, trip) }))
-      : [...snapshot.underway, ...snapshot.planned?.trips ?? []],
+    leaves: late && { vanId: late.vanId, at: late.at + paceOf(world).service },
   }
 }
 
 /**
- * The day as it is now, for a new plan. A trip that has left stays with its van, with the stops that it can still make.
- * Everything else can be planned again. A van that is out for the day, or has no stop left, is where it is, and brings
- * back what is on board.
+ * The day as it is now, for a new plan. A van that has left stays on its trip, with the stops that it can still make, and
+ * then comes home with what is left on board. Only trips that start at the depot can be planned again.
  */
 export function snapshotAtCurrentPositions(state: DayState, effects: Effect[] = state.snapshot.effects, late?: Receipt): Snapshot {
   const { approved, snapshot } = state
-  const { world } = snapshot
-  const { service } = paceOf(world)
-  const receipts = late ? [...snapshot.receipts, late] : snapshot.receipts
-  const { trips, ...road } = roadOf(state)
-  const due = trips.map(trip => ({ ...trip, stops: trip.stops.filter(stop => stop.id !== late?.stopId) }))
-  const { carried } = carryOn(due, { ...road, effects, leaves: late && { vanId: late.vanId, at: late.at + service } })
-  const underway = carried.flatMap(({ trip, underway }) => underway && trip.stops.length ? [trip] : [])
+  const { depot } = snapshot.world
+  const road = roadOf(state, late)
+  const { underway, homeward, holds, planned } = carryOn({ ...road, effects })
   const options = approved?.plan.options ?? snapshot.planned?.options
-  const planned = options && { options, trips: carried.flatMap(({ trip, underway }) => underway ? [] : [trip]) }
-  const keptBy = (vanId: string) => underway.find(trip => trip.vanId === vanId)
-  const anchors = { ...snapshot.anchors }
-  for (const { id } of world.vans) {
-    const kept = keptBy(id)
-    if (kept) anchors[id] = { point: world.depot.point, until: kept.returnAt }
-    else if (approved || snapshot.underway.some(trip => trip.vanId === id)) {
-      const last = receipts.findLast(receipt => receipt.vanId === id)
-      anchors[id] = { point: road.at[id], until: Math.max(world.now, (last?.at ?? 0) + service) }
-    }
-  }
-  const onBoard = (hold: Snapshot['holds'][number]) => (keptBy(hold.vanId)?.loadAt ?? Infinity) < hold.until
-  const holds = [
-    ...snapshot.holds.filter(onBoard).map(hold => ({ ...hold, until: keptBy(hold.vanId)!.returnAt })),
-    ...extendCargoHolds(state, effects).filter(hold => !onBoard(hold)),
-  ]
   const departed = { ...snapshot.departed }
-  for (const trip of onRoad(state).filter(road.left)) {
-    if (!snapshot.underway.some(({ vanId, loadAt }) => vanId === trip.vanId && loadAt === trip.loadAt)) {
-      departed[trip.vanId] = (departed[trip.vanId] ?? 0) + 1
-    }
-    if (trip.returnAt <= clockOf(state, trip.vanId)) continue
-    const van = world.vans.find(van => van.id === trip.vanId)!
-    const kept = keptBy(van.id)
-    const homeDistance = distance(road.at[van.id], world.depot.point)
-    const returnAt = kept?.returnAt ?? (homeDistance === 0 ? world.now :
-      availableAt(van, effects, anchors[van.id].until) + travelTime(homeDistance, world))
-    if (returnAt <= world.now) continue
-    const cargo = new Map<string, number>()
-    const count = (portions: Portion[], sign: 1 | -1) => {
-      for (const { batchId, meals } of portions) cargo.set(batchId, (cargo.get(batchId) ?? 0) + sign * meals)
-    }
-    for (const stop of trip.stops) count(stop.portions, 1)
-    for (const stop of kept?.stops ?? []) count(stop.portions, -1)
-    for (const receipt of approved ? receipts : []) {
-      if (receipt.taskId === approved!.taskId && trip.stops.some(stop => stop.id === receipt.stopId)) count(receipt.portions, -1)
-    }
-    for (const [batchId, meals] of cargo) if (meals > 0) holds.push({ batchId, vanId: van.id, meals, until: returnAt })
+  if (approved) for (const trip of approved.plan.trips) {
+    if (road.planned.some(sameTrip(trip)) || snapshot.underway.some(sameTrip(trip))) continue
+    departed[trip.vanId] = (departed[trip.vanId] ?? 0) + 1
   }
-  const baseline = approved ? Object.fromEntries(due.flatMap(trip =>
-    trip.stops.map((stop, order) => [stop.siteId, { vanId: trip.vanId, order }]))) : snapshot.baseline
-  return { ...snapshot, anchors, baseline, receipts, holds, departed, underway, planned, accruedCost: snapshot.accruedCost + accruedTripCost(state) }
+  const waiting = [...road.out, ...road.planned]
+  return {
+    ...snapshot, receipts: road.receipts, underway, homeward, holds, departed, planned: options && { options, trips: planned },
+    anchors: Object.fromEntries([...underway, ...homeward].map(trip => [trip.vanId, { point: depot.point, until: trip.returnAt }])),
+    baseline: approved ? Object.fromEntries(waiting.flatMap(trip =>
+      trip.stops.map((stop, order) => [stop.siteId, { vanId: trip.vanId, order }]))) : snapshot.baseline,
+    accruedCost: snapshot.accruedCost + accruedTripCost(state),
+  }
 }
 
 function suspend(state: DayState, emit: Emit, reason: string, snapshot: Snapshot) {
@@ -521,7 +492,7 @@ export function remainingDemand(state: DayState): Record<string, Demand> {
 }
 
 export function liveMetrics(state: DayState) {
-  const snapshot = { ...state.snapshot, accruedCost: state.snapshot.accruedCost + accruedTripCost(state) }
+  const snapshot = { ...state.snapshot, homeward: [], accruedCost: state.snapshot.accruedCost + accruedTripCost(state) }
   return measure(snapshot, [], snapshot.world.now)
 }
 

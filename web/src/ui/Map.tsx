@@ -21,10 +21,11 @@ export const shapes = areas.map(({ id, polygons }) => ({
     polygon.map(ring => ring.map((point, index) => `${index ? 'L' : 'M'}${project(point).map(value => value.toFixed(1)).join(' ')}`).join('') + 'Z')
   ).join(''),
 }))
-const routes = (plan?: Plan) => plan?.trips.map(trip => ({
+type Trip = Plan['trips'][number]
+const routes = (trips: Trip[] = []) => trips.map(trip => ({
   id: trip.vanId,
   path: trip.legs.map(leg => `M${project(leg.from).join(' ')}L${project(leg.to).join(' ')}`).join(''),
-})) ?? []
+}))
 const hue = (id: string) => vanColors[Number(id.split('-').at(-1)) - 1] ?? vanColors[0]
 const yardY = 399
 
@@ -54,7 +55,7 @@ export function separate(anchors: Point[], distance: number) {
   return points
 }
 
-function position(legs: Plan['trips'][number]['legs'], minute: number, depot: Point): Point {
+function position(legs: Trip['legs'], minute: number, depot: Point): Point {
   const active = legs.find(leg => leg.arrive > minute)
   if (!active) return legs.at(-1)?.to ?? depot
   const progress = Math.max(0, Math.min(1, (minute - active.depart) / Math.max(1, active.arrive - active.depart)))
@@ -88,9 +89,12 @@ export const Land = memo(function Land({ income }: { income: boolean }) {
   </>
 })
 
-export default function Map({ plates, world, plan, old, broken = [], selected, onSite, onVan, income = false, compact = false,
+const none: Trip[] = []
+
+export default function Map({ plates, world, plan, homeward = none, old, broken = [], selected, onSite, onVan, income = false, compact = false,
   clock = stillClock, startingPlates, vanId, nextSite, completed = [], tags, w }: {
-  plates: PlateData[]; world: World; plan?: Plan; old?: Plan; broken?: string[];
+  /** `homeward` are the vans on their way back, or standing still, that `plan` has no stop for. */
+  plates: PlateData[]; world: World; plan?: Plan; homeward?: Trip[]; old?: Plan; broken?: string[];
   selected?: string; onSite?: (id: string) => void; onVan?: (id: string) => void; income?: boolean;
   compact?: boolean; clock?: Clock; startingPlates?: PlateData[];
   vanId?: string; nextSite?: string; completed?: string[]; tags?: Record<string, string>; w: Words;
@@ -99,8 +103,8 @@ export default function Map({ plates, world, plan, old, broken = [], selected, o
   const playing = useSyncExternalStore(clock.subscribe, clock.get)
   const minute = playing ?? world.now
   const legs = useMemo(() => Object.fromEntries(world.vans.map(van => [van.id,
-    plan?.trips.filter(trip => trip.vanId === van.id).flatMap(trip => trip.legs).sort((a, b) => a.depart - b.depart) ?? [],
-  ])), [plan, world.vans])
+    [...homeward, ...plan?.trips ?? []].filter(trip => trip.vanId === van.id).flatMap(trip => trip.legs).sort((a, b) => a.depart - b.depart),
+  ])), [homeward, plan, world.vans])
   const waitingNow = waitingDuring(plates, startingPlates ?? plates, plan, playing)
   const selectedStops = vanId ? new Set(plan?.trips.filter(trip => trip.vanId === vanId).flatMap(trip => trip.stops.map(stop => stop.siteId))) : undefined
   const sites = world.sites
@@ -128,9 +132,9 @@ export default function Map({ plates, world, plan, old, broken = [], selected, o
       <path d="m669 63 8-23 8 23-8-4Z" fill="#315961" />
       <text x="677" y="31" textAnchor="middle" letterSpacing="0" fontSize="12">{t('N', '北')}</text>
     </g>}
-    {routes(old).map((route, index) => <path key={index} className="old-route" d={route.path} fill="none" stroke="#5a6462" strokeWidth="2"
+    {routes(old?.trips).map((route, index) => <path key={index} className="old-route" d={route.path} fill="none" stroke="#5a6462" strokeWidth="2"
       strokeDasharray="5 5" />)}
-    {routes(plan).filter(route => !vanId || route.id === vanId).map((route, index) => <g key={index} fill="none" strokeLinejoin="round" strokeLinecap="round">
+    {routes([...homeward.filter(trip => trip.returnAt < 1440), ...plan?.trips ?? []]).filter(route => !vanId || route.id === vanId).map((route, index) => <g key={index} fill="none" strokeLinejoin="round" strokeLinecap="round">
       <path d={route.path} stroke="#fff8ea" strokeWidth={compact ? 5 : 5.8} />
       <path className={old ? 'new-route' : undefined} d={route.path} stroke={hue(route.id)} strokeWidth={compact ? 2.5 : 3}
         opacity={compact ? '.64' : '.83'} />
@@ -178,7 +182,7 @@ export function RouteThumbnail({ plan, world }: { plan?: Plan; world: World }) {
   return <svg viewBox="0 0 720 450" aria-hidden="true" className="route-thumbnail">
     <rect width="720" height="450" fill="#d0e3e4" />
     <path d="M32 169 624 22l52 91 19 5-50 51-66 32-54 62-113 23-58-5-30 34-142 64-38-19-23-52-33-5 16-45Z" fill="#e9efda" />
-    {routes(plan).map(({ id, path }, i) => <path key={i} d={path} fill="none" stroke={hue(id)} strokeWidth="13" />)}
+    {routes(plan?.trips).map(({ id, path }, i) => <path key={i} d={path} fill="none" stroke={hue(id)} strokeWidth="13" />)}
     {plan && world.sites.map(site => {
       const [cx, cy] = project(site.point)
       return <circle key={site.id} cx={cx} cy={cy} r="11" fill="#f2b85f" stroke="#1f3640" strokeWidth="4" />

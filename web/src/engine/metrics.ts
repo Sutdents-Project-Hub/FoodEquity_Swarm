@@ -47,7 +47,7 @@ export function measure(snapshot: Snapshot, trips: Trip[], asOf: number): Metric
     if (batch.useBy < asOf) discarded += leftover
     else undelivered += leftover
   }
-  const cost = trips.reduce((sum, trip) => sum + trip.cost, snapshot.accruedCost + (world.backup ? p.backupFixedCost : 0))
+  const cost = [...snapshot.homeward, ...trips].reduce((sum, trip) => sum + trip.cost, snapshot.accruedCost + (world.backup ? p.backupFixedCost : 0))
   const updated = new Map(trips.flatMap(trip => trip.stops.map((stop, index) => [
     stop.siteId, { vanId: trip.vanId, order: index },
   ] as const)))

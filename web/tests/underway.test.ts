@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { dispatch, exportSession, restoreSession, snapshotAtCurrentPositions, startDay } from '../src/engine/coordinator'
+import { dispatch, exportSession, liveMetrics, restoreSession, snapshotAtCurrentPositions, startDay } from '../src/engine/coordinator'
 import type { Command, DayState } from '../src/engine/coordinator'
 import { forecastDay, step } from '../src/engine/forecast'
 import type { Disruption, Options, Plan, Snapshot } from '../src/engine/model'
 import { importSites } from '../src/engine/own-csv'
 import { findStops, newSetup, newVan, ownWorld } from '../src/engine/own-day'
+import type { Vehicle } from '../src/engine/own-day'
 import { reviewPlan } from '../src/engine/review'
+import { planRoutes } from '../src/engine/routing'
 import { createWorld, neighbourhoods, random } from '../src/engine/world'
 import { checkTotals, upcoming, waitingAt } from './support'
 
@@ -33,10 +35,10 @@ const onTheRoad = ({ underway }: Snapshot) => underway.flatMap(({ vanId, stops }
 const stopsOf = ({ trips }: Plan, vanId: string) => trips.filter(trip => trip.vanId === vanId).flatMap(trip => trip.stops)
 
 const rows = 'name,neighbourhood,meals,opens,closes,low_income_percent'
-function food(lines: string[], capacities: number[], batches: { meals: number; readyAt?: number; useBy?: number }[]) {
+function food(lines: string[], vans: (number | Partial<Vehicle>)[], batches: { meals: number; readyAt?: number; useBy?: number }[]) {
   const { setup, problems } = importSites([rows, ...lines].join('\n'), newSetup(), () => undefined)
   expect(problems).toEqual([])
-  const day = { ...setup, vans: capacities.map(capacity => ({ ...newVan(), capacity })), food: batches.map(batch => ({ readyAt: 480, useBy: 840, ...batch })) }
+  const day = { ...setup, vans: vans.map(van => ({ ...newVan(), ...typeof van === 'number' ? { capacity: van } : van })), food: batches.map(batch => ({ readyAt: 480, useBy: 840, ...batch })) }
   expect(findStops(day)).toEqual([])
   return startDay(ownWorld(day))
 }
@@ -106,6 +108,68 @@ describe('a van on the road when something changes', () => {
       expect(onTheRoad({ ...changed.snapshot, underway: plan.trips.filter(trip => trip.depart <= left) })).toEqual(kept)
       if (dailyBudget === 1) expect(plan.trips.filter(trip => trip.depart > left)).toEqual([])
     }
+  })
+})
+
+/** Drives to the next stop of a van and hands over that many meals. */
+function hand(day: DayState, vanId: string, meals: number) {
+  const { stop } = upcoming(day).find(next => next.vanId === vanId)!
+  const minutes = stop.arrive - day.snapshot.world.now
+  return run(day, ...minutes > 0 ? [{ type: 'advance', minutes } as const] : [], { type: 'deliver', vanId, stopId: stop.id, meals })
+}
+
+describe('what is on board, and the way home', () => {
+  it('comes back with the van, all at the same time, before another van can load it', () => {
+    // Van 1 has 200 meals and hands over 20 at the first stop. Van 2 starts at 9:00.
+    let day = approve(food(['A,Annex,100,08:00,09:00,0', 'B,Annex,100,08:00,09:00,0', 'North Hall,Annex,0,08:00,09:55,0'], [200, { capacity: 200, out: 540 }], [{ meals: 200 }]))
+    day = hand(day, 'van-1', 20)
+    day = approve(run(day, { type: 'disrupt', change: { type: 'surge', siteId: 'place-3', added: 100 } }))
+    expect(day.approved!.plan.metrics.onTime).toBe(200)
+    const timeline = step({ day }, { type: 'disrupt', at: 499, change: { type: 'delay', vanId: 'van-1', minutes: 75 } })
+    const { snapshot } = timeline.day
+    // It can move on at 9:34 and is 11 minutes away.
+    expect(snapshot.holds).toEqual([{ vanId: 'van-1', batchId: 'batch-1', meals: 180, until: 585 }])
+    expect(forecastDay(timeline).unchanged!.metrics.onTime).toBe(20)
+    expect(run(timeline.day, { type: 'plan', options: equal }).proposal).toBeUndefined()
+
+    // Review knows it without the planner: here the food seems to be back as soon as the van can move, or right away.
+    for (const until of [574, 499]) {
+      const early: Snapshot = { ...snapshot, holds: [{ ...snapshot.holds[0], until }] }
+      const plan = planRoutes({ ...early, homeward: early.homeward.map(trip => ({ ...trip, returnAt: until })) }, equal)
+      expect(plan.trips.map(trip => trip.vanId)).toEqual(['van-2'])
+      expect(reviewPlan(early, plan).issues.map(issue => issue.code)).toContain('cargo')
+      const rushed = { ...early, homeward: early.homeward.map(trip => ({ ...trip, returnAt: until })) }
+      expect(reviewPlan(rushed, plan).issues.map(issue => issue.code)).toEqual(expect.arrayContaining(['return', 'cargo']))
+    }
+  })
+
+  it('pays for the last stop and the way home once, also when no other trip follows', () => {
+    const limited: Options = { ...equal, dailyBudget: 43 }
+    const start = approve(food(['A,Annex,100,08:00,12:00,0', 'B,Annex,0,08:00,12:00,0'], [100], [{ meals: 200 }]), limited)
+    const one = start.approved!.plan.metrics.cost
+    const day = run(hand(start, 'van-1', 100), { type: 'disrupt', change: { type: 'surge', siteId: 'place-2', added: 100 } })
+    // Two trips of 37 minutes on the same road cost twice as much, which is over the limit.
+    expect(run(day, { type: 'plan', options: limited }).proposal).toBeUndefined()
+    expect(run(day, { type: 'plan', options: { ...limited, dailyBudget: 47 } }).proposal!.plan.metrics).toMatchObject({ onTime: 200, cost: expect.closeTo(2 * one, 2) })
+    expect(one).toBeCloseTo(23.31, 2)
+
+    const given = run(hand(approve(food(['A,Annex,100,08:00,12:00,0'], [100], [{ meals: 100 }])), 'van-1', 100), { type: 'disrupt', change: { type: 'donation', meals: 30, readyIn: 0, usableFor: 180 } })
+    const finished = approve(given)
+    expect(finished.approved!.plan).toMatchObject({ trips: [], metrics: { cost: expect.closeTo(one, 2) } })
+    expect(liveMetrics(run(finished, { type: 'advance', minutes: 21 })).cost).toBeCloseTo(one, 2)
+  })
+
+  it('does not count on food that is stuck on a van, with or without a new plan', () => {
+    let day = hand(approve(food(['A,Annex,100,08:00,12:00,0'], [{ capacity: 100, back: 520 }, { capacity: 100, out: 510 }], [{ meals: 100 }])), 'van-1', 0)
+    day = approve(run(day, { type: 'disrupt', change: { type: 'surge', siteId: 'place-1', added: 5 } }))
+    expect(day.approved!.plan.trips.map(({ vanId, loadAt, stops }) => [vanId, loadAt, stops[0].arrive])).toEqual([['van-2', 517, 533]])
+    const timeline = step({ day }, { type: 'disrupt', at: 498, change: { type: 'breakdown', vanId: 'van-1' } })
+    const { unchanged, current } = forecastDay(timeline)
+    expect([unchanged, current].map(plan => [plan!.metrics.onTime, waitingAt(plan!, 'place-1')])).toEqual([[0, 105], [0, 105]])
+    expect(reviewPlan(timeline.day.snapshot, unchanged).issues.map(issue => issue.code)).not.toContain('cargo')
+    // Once it is repaired, the food comes back and the other van takes it out.
+    const repaired = approve(run(timeline.day, { type: 'disrupt', at: 500, change: { type: 'breakdown', vanId: 'van-1', minutes: 20 } }))
+    expect(repaired.approved!.plan.trips.map(({ vanId, loadAt, stops }) => [vanId, loadAt, stops[0].arrive])).toEqual([['van-2', 531, 547]])
   })
 })
 
@@ -234,13 +298,12 @@ describe('random days and reports while vans are on the road', () => {
         const timeline = step({ day }, { type: 'disrupt', change })
         expect(timeline.day.events.at(-1)!.type, label).toBe('disruption-applied')
         const { unchanged, current } = forecastDay(timeline)
-        // One case is left out: a later load that counted on food from a van that now comes back too late.
-        const holds = day.approved && !reviewPlan(timeline.day.snapshot, unchanged).issues.some(issue => issue.code === 'cargo')
-        if (holds) expect(current!.metrics.onTime, label).toBeGreaterThanOrEqual(unchanged!.metrics.onTime)
+        const approved = day.approved && unchanged
+        if (approved) expect(current!.metrics.onTime, label).toBeGreaterThanOrEqual(approved.metrics.onTime)
         day = timeline.day
         // Time can pass before anyone plans again. The vans on the road drive on.
         if (!int(0, 3)) { day = run(day, { type: 'advance', minutes: int(1, 15) }); continue }
-        const next = replan(day, options, holds ? unchanged : undefined, label)
+        const next = replan(day, options, approved, label)
         if (!next) break
         day = next.day
       }

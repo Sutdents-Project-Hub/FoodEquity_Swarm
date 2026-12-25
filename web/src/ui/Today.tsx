@@ -251,7 +251,7 @@ export default function Today({ state, forecast, w, busy, reduced, onDisrupt, on
             aria-label={t('Low-income layer', '低收入比例圖層')} onClick={() => setIncome(value => !value)}><Layers size={19} /></button>
         </div>
         <Suspense fallback={<p className="map-loading" role="status">{t('Loading Toronto map…', '正在載入多倫多地圖…')}</p>}>
-          <Map plates={plates} world={world} plan={plan} old={last && replanned ? unchanged : undefined} selected={selected} broken={broken}
+          <Map plates={plates} world={world} plan={plan} homeward={closed ? undefined : state.snapshot.homeward} old={last && replanned ? unchanged : undefined} selected={selected} broken={broken}
             onSite={id => pick(id, true)} onVan={onDrive} startingPlates={start} income={income} clock={clock} w={w} />
         </Suspense>
         {income && <div className="income-key">

@@ -132,17 +132,26 @@ export type Metrics = z.infer<typeof metricsSchema>
 export type Plan = z.infer<typeof planSchema>
 export type Receipt = z.infer<typeof receiptSchema>
 
+/** Meals on board a van. */
+export type Cargo = { vanId: string; batchId: string; meals: number }
+
 export type Snapshot = {
   world: World
   effects: Effect[]
   anchors: Record<string, Anchor>
   receipts: Receipt[]
-  holds: { batchId: string; vanId: string; meals: number; until: number }[]
+  /** Meals on board that no stop is waiting for. They are at the depot again once the van is, all at the same time. */
+  holds: (Cargo & { until: number })[]
   accruedCost: number
   /** Loads each van has already left the depot with today, whichever plan they belonged to. */
   departed: Record<string, number>
   /** Trips that have left and still have stops to make, as they look from now. A new plan has to keep them. */
   underway: Trip[]
+  /**
+   * The way home of vans that have no stop left. It has to be driven and paid for whatever the next plan is. A van that is
+   * out for the day stands still, and its trip ends after midnight.
+   */
+  homeward: Trip[]
   /** The other trips of the last approved plan. A new plan may change them, but never brings fewer meals than they would. */
   planned?: { options: Options; trips: Trip[] }
   baseline: Record<string, { vanId: string; order: number }>

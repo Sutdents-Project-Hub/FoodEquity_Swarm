@@ -79,7 +79,7 @@ export function initialSnapshot(world: World): Snapshot {
   const baseline = Object.fromEntries(validated.sites.map(site => [
     site.id, { vanId: site.morningVan, order: site.morningOrder },
   ]))
-  return { world: validated, effects: [], anchors: {}, receipts: [], holds: [], accruedCost: 0, departed: {}, underway: [], baseline }
+  return { world: validated, effects: [], anchors: {}, receipts: [], holds: [], accruedCost: 0, departed: {}, underway: [], homeward: [], baseline }
 }
 
 /** Loads a van can still take. Each van has two a day, and one that has left the depot is gone, whatever plan it was for. */

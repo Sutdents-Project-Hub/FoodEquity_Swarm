@@ -19,13 +19,14 @@ type Offer = { route: Route; sites: Site[]; run: Run; meals: number; score: numb
  */
 export function planRoutes(snapshot: Snapshot, options: Options, ceiling = Infinity, economy = false): Plan {
   const route = snapshot.world.own ? planOwnRoutes : simulatedRoutes
-  const { underway } = snapshot
-  if (!underway.length) return route(snapshot, options, ceiling, economy)
+  const { underway, homeward } = snapshot
   const coming = asReceipts(underway)
+  // What the vans on the road still cost is spent as well.
   const plan = route({
-    ...snapshot, underway: [], receipts: [...snapshot.receipts, ...coming],
-    accruedCost: underway.reduce((sum, trip) => sum + trip.cost, snapshot.accruedCost),
+    ...snapshot, underway: [], homeward: [], receipts: [...snapshot.receipts, ...coming],
+    accruedCost: [...underway, ...homeward].reduce((sum, trip) => sum + trip.cost, snapshot.accruedCost),
   }, options, ceiling, economy)
+  if (!underway.length) return plan
   // A site can be on a trip that has left and on the van's next one.
   const used = new Set(coming.map(({ stopId }) => stopId))
   const trips = [...underway, ...plan.trips.map(trip => ({
