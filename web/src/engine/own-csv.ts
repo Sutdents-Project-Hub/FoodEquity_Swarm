@@ -156,9 +156,11 @@ export function importSites(text: string, setup: Setup, locate: (point: Point) =
     seen.set(nameKey(given), seen.get(nameKey(given)) ?? line)
 
     // Without quotes "1,000" becomes two cells, and one meal would be read. Quotes around either cell settle that they are two.
+    // Next to a column that is not read, such as notes, nobody would see the lost end of a number.
     const [first, next] = [position.meals, position.meals + 1].map(at => (cells[at] ?? '').normalize('NFKC'))
-    const divided = commas && !quotes[position.meals] && !quotes[position.meals + 1] && /^[1-9]\d{0,2}$/u.test(first) &&
-      (next === '000' || position.opens === position.meals + 1 && /^\d{3}$/u.test(next) && (next < '600' || first.length === 1))
+    const shown = Object.values(position).includes(position.meals + 1)
+    const divided = commas && !quotes[position.meals] && !quotes[position.meals + 1] && /^[1-9]\d{0,2}$/u.test(first) && /^\d{3}$/u.test(next) &&
+      (next === '000' || !shown || position.opens === position.meals + 1 && (next < '600' || first.length === 1))
     const meals = number(read('meals'), limits.siteMeals)
     if (divided || cells.slice(header.cells.length).some(Boolean)) fail('meals', 'split', { value: divided ? `${first},${next}` : '' })
     else if (meals === undefined) fail('meals', read('meals') ? 'number' : 'empty')

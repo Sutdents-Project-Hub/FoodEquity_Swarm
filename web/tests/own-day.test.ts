@@ -298,7 +298,13 @@ describe('sites from a spreadsheet', () => {
 
   it('asks which column counts when two have the same meaning', () => {
     for (const header of ['name,area,meals,meals', 'name,area,meals,People']) expect(brief(read(`${header}\nA,Annex,12,120`))).toEqual(['1 meals twice'])
-    expect(brief(read('name,area,meals,notes\nA,Annex,12,120\nB,Annex,1,000'))).toEqual(['3 meals split'])
+  })
+  it('asks when the next column is not read, because nobody would see the lost end of a number there', () => {
+    const list = read('名稱,社區,人數,備註\n愛心站,Annex,1,200\nB,Annex,"1,200",\nC,Annex,120,\nD,Annex,120,call 200\nE,Annex,12,"120"\nF,Annex,12,120\nG,Annex,12,12')
+    expect(list.setup.sites.map(site => [site.name, site.meals])).toEqual([['C', 120], ['D', 120], ['E', 12], ['G', 12]])
+    expect(list.problems.map(({ line, code, value }) => [line, code, value])).toEqual([[2, 'split', '1,200'], [3, 'number', '1,200'], [7, 'split', '12,120']])
+    // With semicolons or tabs a comma cannot split a number.
+    expect(read('name;area;meals;notes\nA;Annex;1;200').setup.sites.map(site => site.meals)).toEqual([1])
   })
 
   it('updates the counts of sites already on the list and keeps what the row leaves empty', () => {
