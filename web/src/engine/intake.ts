@@ -107,7 +107,7 @@ function propose(kind: Kind, facts: Facts, context: IntakeContext): Proposal {
     const [van] = vans
     const number = vanNumber(van)
     if (kind === 'breakdown' && allDay && time !== undefined) return {
-      question: [`Is Van ${number} out for ${time} minutes or for the rest of the day?`, `${number} 號車是要修 ${time} 分鐘，還是今天都不能出車？`],
+      question: [`Is Van ${number} out for ${count(time, 'minute')} or for the rest of the day?`, `${number} 號車是要修 ${time} 分鐘，還是今天都不能出車？`],
       choices: [make(van, time), make(van, undefined)],
     }
     if (timed && time === undefined) {
@@ -175,12 +175,14 @@ function propose(kind: Kind, facts: Facts, context: IntakeContext): Proposal {
   const make = (usableFor: number): Disruption => ({ type: 'donation', meals, readyIn, usableFor })
   // "Expires in 30 minutes" counts from now. The plan counts from pickup.
   if (life === undefined && readyIn > 0) return {
-    question: [`Do the meals expire ${expiry} minutes from now, or ${expiry} minutes after pickup?`, `餐點是從現在起 ${expiry} 分鐘後到期，還是取餐後可以放 ${expiry} 分鐘？`],
+    question: [`Do the meals expire ${count(expiry!, 'minute')} from now, or ${count(expiry!, 'minute')} after pickup?`, `餐點是從現在起 ${expiry} 分鐘後到期，還是取餐後可以放 ${expiry} 分鐘？`],
     choices: [make(expiry! - readyIn), make(expiry!)],
   }
   return { change: make((life ?? expiry)!), ...(loose || of('P').length || of('V').length || of('S').length || of('C').length || of('D').length ||
     has('pickup') && !has('readyNow', 'delivered') && later === undefined ? { doubt: true } : {}) }
 }
+
+const count = (value: number, unit: string) => `${value} ${unit}${value === 1 ? '' : 's'}`
 
 /** The change as a plain statement, and as a question. */
 function statement(change: Disruption, sites: IntakeContext['sites']): { is: Pair; ask: Pair } {
@@ -192,13 +194,13 @@ function statement(change: Disruption, sites: IntakeContext['sites']): { is: Pai
   switch (change.type) {
     case 'breakdown': return change.minutes === undefined
       ? of(`Van ${van} is out for the rest of the day`, `Is Van ${van} out for the rest of the day?`, `${van} 號車今天都不能出車`)
-      : of(`Van ${van} is out for ${change.minutes} minutes`, `Will Van ${van} be out for ${change.minutes} minutes?`, `${van} 號車要修 ${change.minutes} 分鐘`)
-    case 'delay': return of(`Van ${van} is ${change.minutes} minutes late`, `Is Van ${van} ${change.minutes} minutes late?`, `${van} 號車會晚 ${change.minutes} 分鐘`)
-    case 'closure': return of(`the road to ${place} is closed for ${change.minutes} minutes`, `Will the road to ${place} stay closed for ${change.minutes} minutes?`,
+      : of(`Van ${van} is out for ${count(change.minutes, 'minute')}`, `Will Van ${van} be out for ${count(change.minutes, 'minute')}?`, `${van} 號車要修 ${change.minutes} 分鐘`)
+    case 'delay': return of(`Van ${van} is ${count(change.minutes, 'minute')} late`, `Is Van ${van} ${count(change.minutes, 'minute')} late?`, `${van} 號車會晚 ${change.minutes} 分鐘`)
+    case 'closure': return of(`the road to ${place} is closed for ${count(change.minutes, 'minute')}`, `Will the road to ${place} stay closed for ${count(change.minutes, 'minute')}?`,
       `通往 ${place} 的道路會封 ${change.minutes} 分鐘`)
     case 'surge': return of(`${place} has ${change.added} more guests than planned`, `Are there ${change.added} more guests than planned at ${place}?`, `${place} 比預定多了 ${change.added} 人`)
-    case 'donation': return of(`${change.meals} donated meals are ready ${change.readyIn ? `in ${change.readyIn} minutes` : 'now'} and usable for ${change.usableFor} minutes`,
-      `Are ${change.meals} donated meals ready ${change.readyIn ? `in ${change.readyIn} minutes` : 'now'} and usable for ${change.usableFor} minutes?`,
+    case 'donation': return of(`${change.meals} donated meals are ready ${change.readyIn ? `in ${count(change.readyIn, 'minute')}` : 'now'} and usable for ${count(change.usableFor, 'minute')}`,
+      `Are ${change.meals} donated meals ready ${change.readyIn ? `in ${count(change.readyIn, 'minute')}` : 'now'} and usable for ${count(change.usableFor, 'minute')}?`,
       `捐贈的 ${change.meals} 份餐${change.readyIn ? ` ${change.readyIn} 分鐘後` : '現在就'}可以取，取餐後可放 ${change.usableFor} 分鐘`)
   }
 }
@@ -271,7 +273,7 @@ export function parseIntake(message: unknown, rawContext: unknown): Reading {
     if ('question' in proposal) return ask(proposal.question, proposal.choices, has('rough'))
     if (!says) return ask(['That number does not fit in one delivery day. What should it be?', '這個數字超過一天能處理的範圍，正確的數字是多少？'])
     const unexpected = kindTags.some(tag => has(tag) && !expected[kind].includes(tag))
-    if (has('part')) return ask([`Does this keep Van ${number} off the road ${'minutes' in proposal.change && proposal.change.minutes ? `for ${proposal.change.minutes} minutes` : 'for the rest of the day'}?`,
+    if (has('part')) return ask([`Does this keep Van ${number} off the road ${'minutes' in proposal.change && proposal.change.minutes ? `for ${count(proposal.change.minutes, 'minute')}` : 'for the rest of the day'}?`,
       `這會讓${'minutes' in proposal.change && proposal.change.minutes ? ` ${number} 號車停駛 ${proposal.change.minutes} 分鐘` : says.is[1]}嗎？`], [proposal.change])
     if (has(...unsettled) && !(has('hearsay') && has('rough'))) return ask([`Is it confirmed that ${says.is[0]}?`, `已經確定${says.is[1]}嗎？`], [proposal.change], has('rough'))
     if (has('past', 'otherDay')) return ask([`Is it still true now that ${says.is[0]}?`, `現在仍然是${says.is[1]}嗎？`], [proposal.change], has('rough'))

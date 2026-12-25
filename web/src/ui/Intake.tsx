@@ -98,7 +98,7 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
   const site = siteName(world.sites[0])
   const examples = world.own ? [t(`Van ${van} is stuck, about 30 minutes`, `${van}號車塞車，大概晚30分鐘`), t(`20 more people at ${site}`, `${site}多了20人`), vague]
     : w.locale === 'en-CA' ? [english, vague, capability ? helped : chinese] : [chinese, vague, capability ? helped : english]
-  const length = (choice: Disruption) => 'minutes' in choice && choice.minutes ? t(`${n(choice.minutes)} minutes`, `${n(choice.minutes)} 分鐘`) : undefined
+  const length = (choice: Disruption) => 'minutes' in choice && choice.minutes ? t(`${n(choice.minutes)} ${choice.minutes === 1 ? 'minute' : 'minutes'}`, `${n(choice.minutes)} 分鐘`) : undefined
   /** One answer is a yes. Several answers name only what sets them apart. */
   const answer = (choice: Disruption, choices: Disruption[]) => {
     if (choices.length === 1) return length(choice) ? t(`Yes, ${length(choice)}`, `對，${length(choice)}`) : t('Yes', '對')

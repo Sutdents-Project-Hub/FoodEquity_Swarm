@@ -239,3 +239,24 @@ describe('changes a message can support', () => {
     }
   })
 })
+
+describe('a breakdown that has not happened', () => {
+  it.each([
+    '二號車就要沒電了', '二號車就要拋錨了', '二號車又要壞了', '二號車要爆胎了', '二號車快要拋錨了', '二號車會壞掉', '二號車會拋錨', '二號車要掛了', '二號車引擎要壞了，要修30分鐘',
+    '二號車即將拋錨', 'Van 2 is about to break down', 'Van 2 almost broke down for 30 minutes', 'Van 2 nearly died',
+  ])('is a question: %s', message => {
+    expect(parseIntake(message, checkContext).status).toBe('clarify')
+  })
+
+  it.each([
+    ['二號車沒電了', undefined], ['二號車又壞了', undefined], ['二號車拋錨了，要修30分鐘', 30], ['二號車爆胎，要30分鐘', 30], ['二號車故障，要停30分鐘', 30], ['Van 2 is dead', undefined],
+  ])('does not cast doubt on one that has: %s', (message, minutes) => {
+    expect(parseIntake(message, checkContext)).toEqual({ status: 'confirm', change: { type: 'breakdown', vanId: 'van-2', ...(minutes ? { minutes } : {}) } })
+  })
+})
+
+it('asks when a fraction has two readings, and writes one minute as one minute', () => {
+  expect(parseIntake('二號車會晚三分之一、二小時', checkContext).status).toBe('clarify')
+  expect(parseIntake('二號車會晚三分之一小時', checkContext)).toMatchObject({ status: 'confirm', change: { minutes: 20 } })
+  expect(parseIntake('Van 2 is maybe 1 minute late', checkContext)).toMatchObject({ status: 'clarify', question: 'Is Van 2 1 minute late?' })
+})

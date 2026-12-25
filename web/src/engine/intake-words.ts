@@ -26,6 +26,8 @@ const cannot = "(?:won't|will not|wouldn't|doesn't|does not|didn't|did not|can't
 const back = '(?:(?:be |get )(?:fixed|repaired|sorted|opened|reopened|cleared)|(?:be )?(?:back(?: up| on the road| in service| to work| out)?|running|moving|rolling|good to go|going|working|open|reopens?|good(?: again)?|ready to (?:go|roll)))'
 const goOut = '(?:出車|跑|開|上路|送餐?|出勤|行駛|回來|出門|出發)'
 const cantGo = `(?:回不來|不會?(?:再)?(?:回來|出車)|不能(?:再)?${goOut}|(?:沒辦法|沒法|無法)(?:再)?(?:${goOut}|修好|修復)|出不了車|修不好|不出車|停駛)`
+/** In Chinese the same words with 要 or 會 in front speak of what is still to come. */
+const failing = '(?:故障|拋錨|壞|掛|死|熄火|趴窩|爆胎|破胎|沒電|沒油|出?車禍|出事|撞|報廢|停擺|罷工|陣亡|冒煙|起火|過熱)'
 const repair = '(?:換(?:輪?胎|電瓶|電池|新的?)|更換|排除|修理|維修|修復|修車|修好|搶修|處理|修)'
 const driving = '(?:engine|motor|battery|transmission|gearbox|brakes?|clutch|alternator|radiator|starter|axle|fuel pump|fan belt|tyres?|tires?|wheel)'
 
@@ -45,6 +47,8 @@ export const rules: [Tag, RegExp][] = [
   zh('filler', '比(?:預定|平常|預期|預計|原定|原本)(?:的?時間)?(?= ?(?:晚|慢|遲))'),
 
   // Lengths of time, each tied to what it measures.
+  // Close to happening is not happening, and not an estimate either.
+  en('hypothetical', '(?:almost|nearly)(?= (?:broke|died|crashed|stalled|failed|blew|overheated|got|had|hit|lost|ran|went)\\b)'),
   en('rough', "not sure|not certain|don't know"),
   en('rough', "maybe|perhaps|possibly|approx(?:imately)?|about(?! to)|around(?! (?:the )?(?:S|depot))|roughly|probably|likely|almost|nearly|at least|at most|up to|less than|more than(?! (?:expected|usual|planned|normal))|over(?= T| P| M)|under(?= T| P| M)|or so|or more|or less|an? estimated|estimated?|estimates?|i think|i guess|i believe|seems?(?: to be| like)?|looks? like|appears?(?: to be)?|might(?: be| have)?|may(?: be| have)?|could(?! you)(?: be| have)?|should(?: be)?|unclear|a bit|a little|kind of|sort of|give or take|between"),
   zh('rough', '不確定|不知道|不太?清楚'),
@@ -102,6 +106,7 @@ export const rules: [Tag, RegExp][] = [
   en('filler', '(?:i |we )?can confirm(?: that)?'),
   en('planned', 'scheduled|planned|maintenance|inspection|servicing|(?:in )?for (?:a )?service|service appointment|oil change|tune[\\s-]?up|due (?:for|in)|check[\\s-]?up|booked|appointment|(?:about|going|plans?|planning|supposed) to(?! be)|upcoming|routine'),
   zh('planned', '定期|保養|定檢|檢修|檢查|驗車|排定|預定|預約|安排|計畫|計劃|即將|將要|打算|準備|稍後要|等一下要|待會要'),
+  zh('planned', `(?:要|會)(?=(?:再|又)?${failing})`),
   zh('question', '\\?+|嗎|是否|有沒有|有無|是不是|會不會|要不要|能不能|可不可以|怎麼|什麼|為何|哪|幾點|多久|多少|誰|呢'),
   [`question`, /(?<=^|[.!;,][\s·]*)(?:is|are|was|were|did|does|do(?! not)|has|have(?! M)|can(?![\s·]+be\b)|could|would|will|should|what|which|who|where|why|how|any)\b/gu],
   en('question', 'whether|any chance|wondering'),
