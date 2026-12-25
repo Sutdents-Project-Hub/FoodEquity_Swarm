@@ -192,7 +192,7 @@ export class Ledger {
       if (target && target.id !== van.stops[0]?.id) {
         if (road && road.depart <= this.now) this.halt(van)
         van.outside = undefined
-      } else if (!road?.km || driving || road.depart <= this.now || this.detour(road) === way) continue
+      } else if (!road || driving || road.depart <= this.now || this.detour(road) === way) continue
       this.go(van, van.road ? van.road.depart : this.now)
       // Where it turns is known to a second, so the time from there can round to the next minute.
       const [{ depart, arrive }] = [...underway, ...homeward].find(({ vanId }) => vanId === van.id)!.legs

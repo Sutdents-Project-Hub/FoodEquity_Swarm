@@ -191,6 +191,22 @@ describe('what is on board, and the way home', () => {
     }
   })
 
+  it('counts a road closure also between two sites at the same point', () => {
+    const start = () => approve(food(['A,Annex,100,08:00,08:20,0', 'B,Annex,100,08:00,12:00,0'], [200], [{ meals: 200 }]))
+    const arrivals = (day: DayState) => day.snapshot.underway.flatMap(trip => trip.stops.map(({ siteId, arrive }) => [siteId, arrive]))
+    const closed = (at: number, minutes: number) => ({ type: 'disrupt', at, change: { type: 'closure', siteId: 'place-2', minutes } }) as const
+    // The van leaves A at 8:26. The road to B stays closed until 9:17, so the detour takes the full 25 minutes.
+    expect(arrivals(run(confirmNext(start()), closed(497, 60)))).toEqual([['place-2', 531]])
+    // The road opens at 8:27. A van that leaves at 8:26 loses a minute, and one that hands over 3 minutes late loses none.
+    const short = run(start(), closed(495, 12))
+    expect(arrivals(short)).toEqual([['place-1', 496], ['place-2', 507]])
+    expect(arrivals(hand(run(approve(short), { type: 'advance', minutes: 4 }), 'van-1', 100))).toEqual([['place-2', 509]])
+    // A van that already waits outside B takes no detour.
+    const outside = run(confirmNext(start()), { type: 'disrupt', at: 510, change: { type: 'delay', vanId: 'van-1', minutes: 20 } })
+    expect(arrivals(outside)).toEqual([['place-2', 530]])
+    expect(arrivals(run(outside, closed(512, 60)))).toEqual([['place-2', 530]])
+  })
+
   describe('that another van was going to load', () => {
     // Van 1 hands over 20 of 100 meals at B and still has to go to A. Van 2 is to take the other 80 to C.
     const start = () => approve(run(hand(approve(food(['A,Annex,100,08:00,09:00,0', 'B,Annex,100,08:00,08:25,0', 'C,Annex,0,08:00,10:00,0'],

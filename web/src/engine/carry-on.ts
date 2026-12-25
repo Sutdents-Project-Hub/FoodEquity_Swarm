@@ -117,7 +117,9 @@ export function carryOn({ world, receipts, before, effects, at, out, spare, plan
         // This van stands still. When it moves on at another time, or a road closed since, it can take another way.
         const [was, is] = [closureDelay(before, next.siteId, leg.depart), closureDelay(effects, next.siteId, leave)]
         const length = distance(at[trip.vanId], world.sites.find(({ id }) => id === next.siteId)!.point)
-        if (length && was !== is) due = leave + travelTime(length, world) + is
+        // Next door there is no road to see. A van that is not busy with a drop and has no detour ahead is outside already.
+        const outside = !length && leg.arrive === leg.depart && served <= now && leaves?.vanId !== trip.vanId
+        if (!outside && was !== is) due = leave + travelTime(length, world) + is
       }
     }
     const rest = drive(trip, { point: at[trip.vanId], start: now, loadAt: trip.loadAt, depart: trip.depart, leave, due })
