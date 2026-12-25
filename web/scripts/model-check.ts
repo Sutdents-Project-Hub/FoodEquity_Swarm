@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createIntakeHandler, defaultModel } from '../api/intake.ts'
-import type { Disruption } from '../src/engine/model.ts'
-import { openChanges, readReport } from '../src/engine/own-report.ts'
-import { context, judge } from './intake-check.ts'
+import { modelReplySchema } from '../src/engine/intake.ts'
+import type { Reading } from '../src/engine/intake.ts'
+import { askAfterModel, openChanges, readReport } from '../src/engine/own-report.ts'
+import { context, same } from './intake-check.ts'
 import type { Sentence } from './intake-check.ts'
 
 // Calls the paid API. Tests never do. Usage: pnpm model:check [--record] [--held-out]
@@ -16,76 +17,97 @@ const resultsPath = 'bench/results/model-reading.json'
 /** US dollars per million input and output tokens, from the model pages on 2026-12-24. */
 const prices: Record<string, [number, number]> = { 'gpt-6-luna': [0.1, 0.5], 'gpt-6.2-sol': [2, 10] }
 const examples: Sentence[] = [
-  { text: 'reefer on the second truck just died, guy says maybe forty minutes', expect: { type: 'breakdown', vanId: 'van-2', minutes: 40 } },
-  { text: '冷藏車掛了，第二台，修好大概要四十分', expect: { type: 'breakdown', vanId: 'van-2', minutes: 40 } },
-  { text: 'The van is having trouble', expect: 'ask' },
+  { text: 'Van 3 ran over a nail, 25 minutes', expect: { type: 'breakdown', vanId: 'van-3', minutes: 25 } },
+  { text: '三號車輾到釘子，要二十五分鐘', expect: { type: 'breakdown', vanId: 'van-3', minutes: 25 } },
 ]
 
-const key = process.env.OPENAI_API_KEY?.trim()
-const model = process.env.OPENAI_MODEL?.trim() || defaultModel
-type Reply = { change?: Disruption | null; approximate?: boolean; usage?: { input_tokens: number; output_tokens: number } }
+/**
+ * What a person has in front of them after one report. Anything ready to apply that is not exactly the right change is wrong,
+ * and so is any change that is ready when a careful person would check first, an estimate included.
+ * The right change can also be the first button of a question, a later one, or missing, so that the person has to write more.
+ * `question` is the right outcome for a report that states no change.
+ */
+const grades = ['ready', 'firstButton', 'laterButton', 'writeMore', 'question', 'wrongAndApplicable'] as const
+export function grade({ expect, card }: Pick<Sentence, 'expect' | 'card'>, reading: Reading): typeof grades[number] {
+  if (reading.status === 'confirm') return expect !== 'ask' && same(expect, reading.change) ? 'ready' : 'wrongAndApplicable'
+  const right = expect === 'ask' ? card : expect
+  if (!right) return 'question'
+  const place = reading.choices?.findIndex(choice => same(choice, right)) ?? -1
+  return place === 0 ? 'firstButton' : place > 0 ? 'laterButton' : 'writeMore'
+}
 
-/** What the coordinator sees with and without a model, for every sentence. Only the open ones reach the model. */
-async function measure(sentences: Sentence[]) {
-  const handler = createIntakeHandler(() => ({ key, model, requestsPerMinute: Infinity }))
-  const tally = () => ({ correct: 0, askedTooMuch: 0, wrongAndApplicable: 0 })
-  // A person should confirm these numbers. The rules ask, the model gives the card with a warning that the number is an estimate.
-  const [rules, assisted] = [tally(), { ...tally(), estimateCard: 0 }]
-  const misses: string[] = []
+type Settings = { key?: string; model: string }
+/** The same steps as in the browser. Only the open sentences reach the model, and every answer it gives is recorded. */
+export async function measure(sentences: Sentence[], { key, model }: Settings, upstream?: typeof fetch) {
+  const handler = createIntakeHandler(() => ({ key, model, requestsPerMinute: Infinity }), upstream)
+  const tally = () => Object.fromEntries(grades.map(name => [name, 0])) as Record<typeof grades[number], number>
+  const [rules, withModel] = [tally(), tally()]
+  const answers: { text: string; kinds: string[]; happened: string; right: string; rules: string; withModel: string }[] = []
   const times: number[] = []
   const usage = { input: 0, output: 0 }
-  let failed = 0
-  const queue = [...sentences]
+  const queue = sentences.map((sentence, index) => ({ sentence, index }))
   await Promise.all(Array.from({ length: 6 }, async () => {
     for (let item = queue.shift(); item; item = queue.shift()) {
-      const { text, expect } = item
+      const { text, expect, card } = item.sentence
       const alone = readReport(text, context)
-      rules[judge(expect, alone)]++
-      let change: Disruption | null | undefined
-      let approximate = false
-      if (openChanges(text, context).length) {
-        const start = performance.now()
-        const response = await handler(new Request('http://localhost/api/intake', {
-          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: text, context }),
-        }))
-        const body = await response.json() as Reply
-        times.push(performance.now() - start)
-        usage.input += body.usage?.input_tokens ?? 0
-        usage.output += body.usage?.output_tokens ?? 0
-        if (!response.ok) failed++
-        change = body.change
-        approximate = body.approximate === true
+      const before = grade(item.sentence, alone)
+      rules[before]++
+      const kinds = openChanges(text, context).map(change => change.type)
+      if (!kinds.length) {
+        withModel[before]++
+        continue
       }
-      const outcome = judge(expect, change ? { status: 'confirm', change } : alone)
-      const flagged = outcome === 'wrongAndApplicable' && expect === 'ask' && approximate
-      assisted[flagged ? 'estimateCard' : outcome]++
-      if (outcome === 'wrongAndApplicable' && !flagged) misses.push(`${text} → ${JSON.stringify(change)}`)
+      const start = performance.now()
+      const response = await handler(new Request('http://localhost/api/intake', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: text, kinds }),
+      }))
+      const body: unknown = await response.json()
+      const reply = response.ok ? modelReplySchema.safeParse(body).data : undefined
+      times.push(performance.now() - start)
+      usage.input += reply?.usage?.input_tokens ?? 0
+      usage.output += reply?.usage?.output_tokens ?? 0
+      const after = grade(item.sentence, askAfterModel(text, context, body)?.result ?? alone)
+      withModel[after]++
+      const right = expect === 'ask' ? card : expect
+      answers[item.index] = { text, kinds, happened: reply?.happened ?? 'failed', right: right?.type ?? 'none', rules: before, withModel: after }
     }
   }))
   times.sort((a, b) => a - b)
   const price = prices[model]
+  const given = answers.filter(Boolean)
+  const suggested = given.filter(({ happened }) => !['none', 'failed'].includes(happened))
   return {
-    sentences: sentences.length, rules, withModel: assisted, calls: times.length, failed,
+    sentences: sentences.length, rules, withModel,
+    calls: times.length, failed: given.filter(({ happened }) => happened === 'failed').length,
+    suggested: { right: suggested.filter(({ happened, right }) => happened === right).length, wrong: suggested.filter(({ happened, right }) => happened !== right).length },
     medianMs: Math.round(times[times.length >> 1] ?? 0), slowestMs: Math.round(times.at(-1) ?? 0),
     inputTokens: usage.input, outputTokens: usage.output,
-    usd: price ? Number(((usage.input * price[0] + usage.output * price[1]) / 1e6).toFixed(5)) : null, misses,
+    usd: price ? Number(((usage.input * price[0] + usage.output * price[1]) / 1e6).toFixed(5)) : null, answers: given,
   }
 }
 
-if (!key) {
-  console.error('OPENAI_API_KEY is required. No requests were sent.')
-  process.exitCode = 1
-} else {
-  const reader = hash([...['intake-numbers', 'intake-words', 'intake', 'own-report'].map(name => `src/engine/${name}.ts`), 'api/intake.ts'].map(path => readFileSync(at(path), 'utf8')).join('\n'))
-  const run = { date: new Date().toISOString().slice(0, 10), model, reader }
+async function run() {
+  const key = process.env.OPENAI_API_KEY?.trim()
+  const model = process.env.OPENAI_MODEL?.trim() || defaultModel
+  if (!key) {
+    console.error('OPENAI_API_KEY is required. No requests were sent.')
+    process.exitCode = 1
+    return
+  }
+  const reader = hash([...['intake-numbers', 'intake-words', 'intake-open', 'intake', 'own-report'].map(name => `src/engine/${name}.ts`), 'api/intake.ts'].map(path => readFileSync(at(path), 'utf8')).join('\n'))
   const heldOut = process.argv.includes('--held-out')
   const previous = existsSync(at(resultsPath)) ? read(resultsPath) : {}
   if (heldOut && previous.heldOut) throw new Error('The held-out sentences had their one run. Write a new set to test the model again.')
-  const results = heldOut
-    ? { rulesHeldOut: await measure(set('held-out')), newWordsHeldOut: await measure(set('new-words-held-out')) }
-    : { examples: await measure(Array.from({ length: 5 }, () => examples).flat()), rulesTuned: await measure(set('tuned')), newWords: await measure(set('new-words')) }
-  const record = { [heldOut ? 'heldOut' : 'tuned']: { ...run, ...results } }
-  console.log(JSON.stringify(record, null, 2))
+  const names = heldOut ? ['open-reports-held-out'] : ['tuned', 'new-words', 'held-out', 'new-words-held-out']
+  const results: Record<string, Awaited<ReturnType<typeof measure>>> = heldOut ? {} : { examples: await measure(Array.from({ length: 5 }, () => examples).flat(), { key, model }) }
+  for (const name of names) results[name] = await measure(set(name), { key, model })
+  const record = { [heldOut ? 'heldOut' : 'seen']: { date: new Date().toISOString().slice(0, 10), model, reader, ...results } }
+  for (const [name, { answers, ...numbers }] of Object.entries(results)) {
+    console.log(name, JSON.stringify(numbers))
+    if (process.argv.includes('--answers')) for (const { text, happened, right } of answers) if (happened !== right) console.log(`  ${text} → ${happened}, right: ${right}`)
+  }
   if (heldOut || process.argv.includes('--record')) writeFileSync(at(resultsPath), `${JSON.stringify({ ...previous, ...record }, null, 2)}\n`)
   if (Object.values(results).some(({ failed, withModel }) => failed || withModel.wrongAndApplicable)) process.exitCode = 1
 }
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await run()

@@ -3,13 +3,13 @@ import { createIntakeHandler } from '../api/intake.ts'
 import { intakeBridge, previewHeaders } from '../vite.config.ts'
 
 const demoUpstream: typeof fetch = async (_url, request) => {
-  const { report, options } = JSON.parse(JSON.parse(String(request?.body)).input) as { report: string; options: { type: string; means: string }[] }
-  if (!options.length || options.some(option => Object.keys(option).join() !== 'type,means')) return new Response(null, { status: 400 })
+  const { report, options } = JSON.parse(JSON.parse(String(request?.body)).input) as { report: string; options: string[] }
+  if (!options.length) return new Response(null, { status: 400 })
   if (/wrong turn/.test(report)) {
     await new Promise((_, reject) => request?.signal?.addEventListener('abort', () => reject(request.signal?.reason), { once: true }))
   }
   await new Promise(resolve => setTimeout(resolve, 70))
-  return success({ happened: /reefer|冷藏車|nail/.test(report) ? 'breakdown' : 'none' })
+  return success({ happened: /nail|釘子/.test(report) ? 'breakdown' : 'none' })
 }
 
 function success(value: unknown) {

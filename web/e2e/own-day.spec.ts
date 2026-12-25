@@ -170,11 +170,11 @@ test('carries open requests to the next day and asks before it clears a day in p
   await expect(page.locator('.map-heading')).toContainText('of 125 people')
 })
 
-test('reads a report about a Chinese site name and sends nothing until asked', async ({ page }) => {
+test('reads a report about a Chinese site name and sends nothing until asked, then only the message', async ({ page }) => {
   const names = ['教會廚房', '社區中心', '圖書館']
-  let posts = 0
+  const posts: unknown[] = []
   await page.route('**/api/intake', route => {
-    if (route.request().method() === 'POST') posts++
+    if (route.request().method() === 'POST') posts.push(route.request().postDataJSON())
     return route.continue({ headers: { ...route.request().headers(), 'x-intake-fixture': 'enabled' } })
   })
   await openSetup(page, filled([50, 40, 30], 2, 120, (_, index) => ({ name: names[index] })), 'zh-Hant')
@@ -184,15 +184,25 @@ test('reads a report about a Chinese site name and sends nothing until asked', a
   await page.getByRole('textbox', { name: '或用一句話回報' }).fill('社區中心多了 20 個人')
   await button(page, '讀取訊息').click()
   await expect(page.locator('.known-change')).toContainText('社區中心 來了更多人')
-  expect(posts).toBe(0)
+  expect(posts).toEqual([])
   await page.getByRole('checkbox').check()
-  await expect(page.locator('#intake-disclosure')).toContainText('站名會傳送給 OpenAI')
+  await expect(page.locator('#intake-disclosure')).toHaveText('內建規則看不懂時，會把你輸入的訊息傳送給 OpenAI，站點名單留在這個瀏覽器裡。請勿填寫個人資料。')
+  const box = page.getByRole('textbox', { name: '或用一句話回報' })
+  // A part of a name is settled here. The full name is in the message only when somebody typed it.
+  await box.fill('去社區的路被樹擋住，45 分鐘')
+  await button(page, '讀取訊息').click()
+  await expect(page.locator('.intake-question')).toBeVisible()
+  expect(posts).toEqual([])
+  await box.fill('去社區中心的路被樹擋住，45 分鐘')
+  await button(page, '讀取訊息').click()
+  await expect.poll(() => posts).toEqual([{ message: '去社區中心的路被樹擋住，45 分鐘', kinds: ['closure'] }])
+  await box.fill('社區中心多了 20 個人')
   await page.getByRole('checkbox').uncheck()
   await button(page, '讀取訊息').click()
   await button(page, /^套用變更/).click()
   await expect(page.locator('.impact')).toContainText('社區中心 來了更多人')
   await expect(page.locator('.map-heading')).toContainText('140')
-  expect(posts).toBe(0)
+  expect(posts).toHaveLength(1)
 })
 
 test('leaves the clock and the approved routes alone when a report does not fit', async ({ page }) => {

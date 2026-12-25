@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, MessageSquareText, Send } from 'lucide-react'
 import neighbourhoods from '../data/neighbourhoods.json' with { type: 'json' }
-import { openChanges, readReport, soundsLike } from '../engine/own-report'
+import { askAfterModel, openChanges, readReport, soundsLike } from '../engine/own-report'
 import type { IntakeContext, Reading } from '../engine/intake'
-import { disruptionSchema } from '../engine'
 import type { Disruption, World } from '../engine'
 import { disruptionName, siteName } from './format'
 import type { Words } from './format'
@@ -22,7 +21,7 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
   const { t, n } = w
   const [message, setMessage] = useState('')
   const [model, setModel] = useState<string>()
-  // A food bank's own site names stay in the browser until someone here says otherwise.
+  // What a food bank types about its own day stays in the browser until someone here says otherwise.
   const [shared, setShared] = useState(() => !world.own || readStored(readerKey) === 'openai')
   const capability = shared ? model : undefined
   const [read, setRead] = useState<{ result: Reading; model?: string; approximate: boolean }>()
@@ -64,8 +63,6 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
       setRead(rules)
       return
     }
-    // Only the site the message may be about leaves the browser, not the whole list.
-    const sites = context.sites.filter(site => open.some(change => 'siteId' in change && change.siteId === site.id))
     const request = new AbortController()
     outstanding.current = request
     setReading(true)
@@ -73,17 +70,13 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
       const response = await fetch('/api/intake', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ message, context: { ...context, sites } }),
+        body: JSON.stringify({ message, kinds: open.map(change => change.type) }),
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(13_000)]),
       })
       if (!response.ok) throw new Error('Unable to read the message')
-      const body = await response.json()
-      const answer = disruptionSchema.nullable().parse(body?.change)
-      // The list made here decides, so nothing a server returns can add a van, a site or a number.
-      const change = open.find(option => option.type === answer?.type)
-      if (typeof body.model !== 'string') throw new Error('Invalid reply')
-      // Without an answer from the model, the rules' own question and its buttons stay the best next step.
-      if (outstanding.current === request) setRead(change ? { result: { status: 'confirm', change }, model: body.model, approximate: body.approximate === true } : rules)
+      // The model only names what happened. That becomes a question with our own reading of the van, the site and the time.
+      const asked = askAfterModel(message, context, await response.json())
+      if (outstanding.current === request) setRead(asked ? { ...asked, approximate: false } : rules)
     } catch {
       if (outstanding.current === request && !request.signal.aborted) setRead(rules)
     } finally {
@@ -99,11 +92,12 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
   const count = change && 'minutes' in change ? change.minutes : undefined
   const source = read?.model ? t(`Read by ${modelName(read.model)}`, `由 ${modelName(read.model)} 讀取`)
     : t('Read by built-in rules', '由內建規則讀取')
+  const helped = t('Van 3 ran over a nail, 25 minutes', '三號車輾到釘子，要二十五分鐘')
   const vague = t('The van is having trouble', '車子好像有狀況')
   const van = Math.min(2, world.vans.length)
   const site = siteName(world.sites[0])
   const examples = world.own ? [t(`Van ${van} is stuck, about 30 minutes`, `${van}號車塞車，大概晚30分鐘`), t(`20 more people at ${site}`, `${site}多了20人`), vague]
-    : w.locale === 'en-CA' ? [english, vague, chinese] : [chinese, vague, english]
+    : w.locale === 'en-CA' ? [english, vague, capability ? helped : chinese] : [chinese, vague, capability ? helped : english]
   const length = (choice: Disruption) => 'minutes' in choice && choice.minutes ? t(`${n(choice.minutes)} minutes`, `${n(choice.minutes)} 分鐘`) : undefined
   /** One answer is a yes. Several answers name only what sets them apart. */
   const answer = (choice: Disruption, choices: Disruption[]) => {
@@ -144,7 +138,7 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
       <p role="status">{result.question}</p>
       <div className="intake-answers">
         {result.choices?.map((choice, _, choices) => <button type="button" className="subtle" key={JSON.stringify(choice)}
-          onClick={() => setRead({ result: { status: 'confirm', change: choice }, approximate: result.approximate ?? false })}>{answer(choice, choices)}</button>)}
+          onClick={() => setRead({ result: { status: 'confirm', change: choice }, model: choice === choices[0] ? read?.model : undefined, approximate: result.approximate ?? false })}>{answer(choice, choices)}</button>)}
         <button type="button" className="text-button" onClick={() => {
           box.current?.focus()
           box.current?.setSelectionRange(message.length, message.length)
@@ -171,9 +165,9 @@ export default function Intake({ w, world, busy, apply }: { w: Words; world: Wor
         store(readerKey, event.currentTarget.checked ? 'openai' : 'rules')
         edit(message)
       }} />{t(`Read with ${modelName(model)} from OpenAI`, `改用 OpenAI 的 ${modelName(model)} 讀取`)}</label>}
-      <p id="intake-disclosure"><small>{capability ? t('When the built-in rules need help, your message and the site name in it are sent to OpenAI. Please leave out personal information.', '內建規則看不懂時，訊息和其中的站名會傳送給 OpenAI，請勿填寫個人資料。')
+      <p id="intake-disclosure"><small>{capability ? t('When the built-in rules need help, the message you typed is sent to OpenAI. Your site list stays in this browser. Please leave out personal information.', '內建規則看不懂時，會把你輸入的訊息傳送給 OpenAI，站點名單留在這個瀏覽器裡。請勿填寫個人資料。')
         : t('Messages are read in this browser. Nothing is sent.', '訊息只在這個瀏覽器裡讀取，不會送出。')}</small></p>
-    </div> : capability && <p id="intake-disclosure"><small>{t('When the built-in rules need help, your message is sent to OpenAI. Please leave out personal information.',
-      '內建規則看不懂時，訊息會傳送給 OpenAI，請勿填寫個人資料。')}</small></p>}
+    </div> : capability && <p id="intake-disclosure"><small>{t('When the built-in rules need help, the message you typed is sent to OpenAI. Please leave out personal information.',
+      '內建規則看不懂時，會把你輸入的訊息傳送給 OpenAI。請勿填寫個人資料。')}</small></p>}
   </section>
 }

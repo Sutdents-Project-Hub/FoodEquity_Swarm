@@ -6,8 +6,11 @@ import type { Reading } from '../src/engine/intake.ts'
 import type { Disruption } from '../src/engine/model.ts'
 import { createWorld } from '../src/engine/world.ts'
 
-/** The right answer is either one change that can be applied, or "ask" when a careful person would check first. */
-export type Sentence = { text: string; expect: Disruption | 'ask'; from?: 'review' | 'tests' | 'own' }
+/**
+ * The right answer is either one change that can be applied, or "ask" when a careful person would check first.
+ * `card` is the change to ask about when the only thing to check is an estimate.
+ */
+export type Sentence = { text: string; expect: Disruption | 'ask'; card?: Disruption; from?: 'review' | 'tests' | 'own' }
 type Outcome = 'correct' | 'askedTooMuch' | 'wrongAndApplicable'
 type Tally = Record<Outcome, number> & { sentences: number }
 type Miss = { text: string; outcome: Outcome; expect: Sentence['expect']; got: Disruption | string; rightAnswerOffered?: boolean }
@@ -15,7 +18,7 @@ type Miss = { text: string; outcome: Outcome; expect: Sentence['expect']; got: D
 const at = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url))
 const read = (path: string) => JSON.parse(readFileSync(at(path), 'utf8'))
 const hash = (...parts: string[]) => createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 16)
-const same = (a: unknown, b: unknown) => JSON.stringify(Object.entries(a as object).sort()) === JSON.stringify(Object.entries(b as object).sort())
+export const same = (a: unknown, b: unknown) => JSON.stringify(Object.entries(a as object).sort()) === JSON.stringify(Object.entries(b as object).sort())
 
 const { vans, sites } = createWorld()
 export const context = { vans: vans.map(({ id }) => ({ id })), sites: sites.map(({ id, name }) => ({ id, name })) }

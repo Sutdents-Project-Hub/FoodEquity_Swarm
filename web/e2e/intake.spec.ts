@@ -14,7 +14,7 @@ async function openIntake(page: Page, zh = false, model = false) {
 
 for (const width of [390, 1440]) {
   for (const zh of [false, true]) {
-    test(`shows a confirmed model report and preserves CSP at ${width}px (${zh ? 'zh' : 'en'})`, async ({ page }) => {
+    test(`turns a model's reading into a question and preserves CSP at ${width}px (${zh ? 'zh' : 'en'})`, async ({ page }) => {
       await page.setViewportSize({ width, height: 960 })
       await page.addInitScript(() => {
         const violations: string[] = []
@@ -23,11 +23,16 @@ for (const width of [390, 1440]) {
       })
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await openIntake(page, zh, true)
-      // One tap on an example fills the box and reads it.
-      await page.getByRole('button', { name: zh ? /冷藏車掛了/ : /reefer on the second truck/ }).click()
-      await expect(page.locator('.known-change')).toContainText(zh ? '由 GPT-6 Luna 讀取' : 'Read by GPT-6 Luna')
-      await expect(page.locator('.known-change')).toContainText(zh ? '40 分鐘' : '40 min')
-      await expect(page.locator('.known-change')).toContainText(zh ? '估計值' : 'Approximate')
+      // One tap on an example fills the box and reads it. Another one makes the change, and a third applies it.
+      await page.getByRole('button', { name: zh ? /輾到釘子/ : /ran over a nail/ }).click()
+      const question = page.locator('.intake-question')
+      await expect(question).toContainText(zh ? '由 GPT-6 Luna 讀取' : 'Read by GPT-6 Luna')
+      await expect(question.getByRole('button').nth(1)).toHaveText(zh ? '3 號車延誤 · 25 分鐘' : 'Van 3 runs late · 25 minutes')
+      await expect(page.locator('.known-change')).toHaveCount(0)
+      expect((await new AxeBuilder({ page }).analyze()).violations.map(violation => violation.id)).toEqual([])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+      await question.getByRole('button').first().click()
+      await expect(page.locator('.known-change')).toContainText(zh ? '3 號車故障 · 25 分鐘' : 'Van 3 breaks down · 25 min')
       const initial = await page.locator('#map-title').innerText()
       expect((await new AxeBuilder({ page }).analyze()).violations.map(violation => violation.id)).toEqual([])
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
@@ -42,7 +47,7 @@ for (const width of [390, 1440]) {
 
 test('asks the model only about what the rules leave open, and keeps their question when it finds nothing', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  const sent: { message: string; context: { sites: unknown[] } }[] = []
+  const sent: unknown[] = []
   page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/api/intake')) sent.push(request.postDataJSON()) })
   await openIntake(page, false, true)
   const input = page.getByRole('textbox')
@@ -57,9 +62,13 @@ test('asks the model only about what the rules leave open, and keeps their quest
   expect(sent).toEqual([])
   await input.fill('Van 3 ran over a nail, 25 minutes for a new tube')
   await input.press('Enter')
-  await expect(card).toContainText('Van 3 breaks down · 25 min')
-  await expect(card).toContainText('Read by GPT-6 Luna')
-  expect(sent.map(({ context }) => context.sites)).toEqual([[]])
+  await expect(question).toContainText('Will Van 3 be out for 25 minutes?')
+  await expect(question).toContainText('Read by GPT-6 Luna')
+  await expect(card).toHaveCount(0)
+  // The words as typed and what they can mean. No van, no site and no list of names.
+  expect(sent).toEqual([{ message: 'Van 3 ran over a nail, 25 minutes for a new tube', kinds: ['delay', 'breakdown'] }])
+  await question.getByRole('button', { name: 'Van 3 runs late · 25 minutes' }).click()
+  await expect(card).toContainText('Read by built-in rules')
   await input.fill('Van 3 is loading, 25 minutes')
   await input.press('Enter')
   await expect(question).toContainText('What happened to Van 3? Is it late or broken down?')
@@ -139,6 +148,25 @@ test('asks in Chinese and offers both numbers when a report names two', async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await question.getByRole('button', { name: '3 分鐘' }).click()
   await expect(page.locator('.known-change')).toContainText('2 號車延誤 · 3 分鐘')
+})
+
+test('keeps the question of the rules when a reply holds more than one kind', async ({ page }) => {
+  let body: unknown
+  await page.route('**/api/intake', route => route.fulfill({ json: route.request().method() === 'GET' ? { enabled: true, model: 'fake' } : body }))
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Simulate a setback', exact: true }).click()
+  await expect(page.locator('#intake-disclosure')).toHaveText('When the built-in rules need help, the message you typed is sent to OpenAI. Please leave out personal information.')
+  const question = page.locator('.intake-question')
+  await page.getByRole('textbox').fill('Van 2 took a wrong turn and loses 30 minutes')
+  const change = { type: 'delay', vanId: 'van-4', minutes: 40 }
+  for (body of [{ change, model: 'fake' }, { happened: 'delay', change, model: 'fake' }, { happened: 'closure', model: 'fake' }]) {
+    const answered = page.waitForResponse(response => response.request().method() === 'POST')
+    await page.getByRole('button', { name: 'Read message' }).click()
+    await answered
+    await expect(question).toContainText('What happened to Van 2?')
+    await expect(question).toContainText('Read by built-in rules')
+    await expect(page.locator('.known-change')).toHaveCount(0)
+  }
 })
 
 test('falls back on timeout and discards canceled or edited responses', async ({ page }) => {

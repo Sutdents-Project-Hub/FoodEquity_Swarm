@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { markUp, shortName } from './intake-numbers.ts'
 import { explain } from './intake-words.ts'
 import type { Tag } from './intake-words.ts'
+import { hasOpenShape, withPlainTime } from './intake-open.ts'
 import { disruptionSchema, id } from './model.ts'
 import type { Disruption } from './model.ts'
 
@@ -14,14 +15,22 @@ export const intakeResultSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('confirm'), change: disruptionSchema }).strict(),
   z.object({ status: z.literal('clarify'), question: z.string().min(1).max(250) }).strict(),
 ])
+/** What goes to the server when the rules need a model: the message as typed and the kinds of change it can mean. Nothing else. */
+export const changeKinds = ['breakdown', 'delay', 'closure'] as const satisfies Disruption['type'][]
+export const modelRequestSchema = z.object({ message: messageSchema, kinds: z.array(z.enum(changeKinds)).min(1).max(changeKinds.length) }).strict()
+/** What comes back: one kind or "none". A reply with anything more in it is not used. */
+export const modelReplySchema = z.object({
+  happened: z.enum([...changeKinds, 'none']), model: z.string().min(1).max(96),
+  usage: z.object({ input_tokens: z.int().nonnegative(), output_tokens: z.int().nonnegative() }).optional(),
+}).strict()
 export type IntakeContext = z.infer<typeof intakeContextSchema>
 export type IntakeResult = z.infer<typeof intakeResultSchema>
 
 /**
  * `choices` are complete changes the coordinator can pick from. Each one still needs confirming.
- * `approximate` says something in them is an estimate. `estimate` says it is the number, and that the rules know no other reason to ask.
+ * `approximate` says the number in them is an estimate.
  */
-export type Reading = IntakeResult & { choices?: Disruption[]; approximate?: true; estimate?: true }
+export type Reading = IntakeResult & { choices?: Disruption[]; approximate?: true }
 
 type Kind = Disruption['type']
 type Pair = [english: string, chinese: string]
@@ -31,9 +40,11 @@ const names: Record<Kind, Pair> = {
 }
 
 /** Everything a message says, before deciding what to do with it. Shared by the built-in reader and the server check. */
-function examine(message: string, context: IntakeContext) {
-  const { text, items } = markUp(message, context.sites)
-  const { tags, roles, unread } = explain(text, items)
+function examine(message: string, context: IntakeContext, prepare = (text: string) => text) {
+  const marked = markUp(message, context.sites)
+  const { items } = marked
+  const text = prepare(marked.text)
+  const { tags, roles, unread, rest } = explain(text, items)
   const all = items.map((item, index) => ({ ...item, role: roles[index] }))
   const of = (mark: string) => all.filter(item => item.mark === mark)
   const has = (...wanted: Tag[]) => wanted.some(tag => tags.has(tag))
@@ -48,7 +59,7 @@ function examine(message: string, context: IntakeContext) {
     (has('surge') || added || extraMeals && sites.length > 0) && 'surge',
     has('closed') && 'closure', (has('donation') || extraMeals && !sites.length) && 'donation',
   ].filter(kind => kind !== false) as Kind[]
-  return { all, of, has, unread, vans, sites, known, kinds, added, roadblock: /road[\s-]?block/u.test(text) }
+  return { all, of, has, tags, text, rest, unread, vans, sites, known, kinds, added, roadblock: /road[\s-]?block/u.test(text) }
 }
 type Facts = ReturnType<typeof examine>
 
@@ -70,7 +81,9 @@ function propose(kind: Kind, facts: Facts, context: IntakeContext): Proposal {
   const values = (list: Facts['all']) => [...new Set(list.flatMap(item => item.values))]
   const times = of('T').filter(item => !['other', 'elapsed', 'arrive'].includes(item.role ?? ''))
   const minutes = values(times)
-  const time = times.length && times.every(item => item.values.length === 1) && minutes.length === 1 ? minutes[0] : undefined
+  const time = times.length === 1 && minutes.length === 1 ? minutes[0] : undefined
+  // "20 minutes, then 20 minutes" may be the same time twice or 40 minutes.
+  if (times.length > 1 && minutes.length === 1) minutes.push(minutes[0] * times.length)
   const loose = facts.all.some(item => item.loose)
 
   if (kind === 'breakdown' || kind === 'delay') {
@@ -266,12 +279,7 @@ export function parseIntake(message: unknown, rawContext: unknown): Reading {
       const words = unread.join(' ').slice(0, 40)
       return ask([`Could not read “${words}”. Is it right that ${says.is[0]}?`, `「${words}」沒有讀懂。${says.ask[1]}`], [proposal.change], has('rough'))
     }
-    if (has('rough', 'hearsay', 'correction', 'total') || proposal.doubt || unexpected) {
-      // "The reefer on the second truck" may be the van or its cooling. That is a question of language, and the card says the number is an estimate.
-      const doubted = has('correction', 'total') || proposal.doubt || kindTags.some(tag => has(tag) && !['vehicle', 'cargo', ...expected[kind]].includes(tag))
-      const counted = kind !== 'breakdown' || 'minutes' in proposal.change
-      return { ...ask(says.ask, [proposal.change], has('rough')), ...(has('rough') && counted && !doubted ? { estimate: true } : {}) }
-    }
+    if (has('rough', 'hearsay', 'correction', 'total') || proposal.doubt || unexpected) return ask(says.ask, [proposal.change], has('rough'))
     return { status: 'confirm', change: proposal.change }
   }
 }
@@ -296,8 +304,26 @@ export function matchesMessage(message: string, change: Disruption, context: Int
   return supportedChanges(message, context).some(item => plain(item) === plain(change))
 }
 
-/** The change in plain English, for a model to compare with the message. */
-export const inWords = (change: Disruption, sites: IntakeContext['sites']) => statement(change, sites).is[0]
+/**
+ * What a report can mean when the rules know everything in it except the words for what happened: the van is late or broken
+ * down, or the road is closed, always for the time the message states. Empty when anything else is open.
+ */
+export function describedChanges(message: string, context: IntakeContext): Disruption[] {
+  const facts = examine(message, context, withPlainTime)
+  const { all, of, vans, known } = facts
+  const [time, ...others] = [...of('T'), ...of('D'), ...of('C'), ...of('P'), ...of('M')]
+  if (facts.kinds.length || !time || others.length || time.mark !== 'T' || time.values.length !== 1 || ![undefined, 'length', 'out'].includes(time.role) || all.some(item => item.loose)) return []
+  const about = vans.length ? 'V' : 'S'
+  if (of(about).length !== 1 || about === 'V' && of('S').some(site => site.role !== 'place') || !hasOpenShape(facts.text, facts.rest, facts.tags, about)) return []
+  const [minutes] = time.values
+  const changes: Disruption[] = about === 'V'
+    ? context.vans.some(van => van.id === vans[0]) ? [{ type: 'delay', vanId: vans[0], minutes }, { type: 'breakdown', vanId: vans[0], minutes }] : []
+    : known.length === 1 ? [{ type: 'closure', siteId: known[0].id, minutes }] : []
+  return changes.filter(change => disruptionSchema.safeParse(change).success)
+}
+
+/** The question whether this is what happened. */
+export const askWhether = (change: Disruption, sites: IntakeContext['sites'], chinese: boolean) => statement(change, sites).ask[chinese ? 1 : 0]
 
 export function isApproximate(message: string, context: IntakeContext) {
   return examine(message, context).has('rough')

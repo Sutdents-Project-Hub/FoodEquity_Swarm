@@ -30,15 +30,18 @@ const pairs = [...('车車号號辆輛钟鐘时時点點后後抛拋锚錨坏壞
   '处處务務东東饭飯热熱帮幫试試种種场場严嚴伤傷险險损損毁毀报報废廢总總数數设設备備冻凍温溫领領单單礼禮节節顺順临臨涌湧满滿众眾' +
   '驶駛驾駕较較压壓传傳声聲响響周週臺台当當买買卖賣厂廠厅廳麦麥华華张張学學网網图圖统統订訂货貨厢廂离離减減额額紧緊桥橋断斷积積绕繞测測练練习習拟擬划劃检檢养養验驗够夠临臨阵陣阶階')]
 const traditional = new Map(pairs.flatMap((from, index) => index % 2 ? [] : [[from, pairs[index + 1]] as const]))
-const fractions: Record<string, number> = { '½': 0.5, '¼': 0.25, '¾': 0.75 }
+const fractions = new Map([...'½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅐⅛⅜⅝⅞⅑⅒'].map(character => {
+  const [part, parts] = character.normalize('NFKC').split('⁄').map(Number)
+  return [character, part / parts] as const
+}))
 
 export function normalize(message: string) {
   return [...message
     // "1½" would turn into "11⁄2" below.
-    .replace(/([0-9０-９]*) ?([½¼¾])/gu, (_, whole: string, part: string) => `${Number(whole.normalize('NFKC') || 0) + fractions[part]}`)
+    .replace(/(?:([0-9０-９]+) ?)?([½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅐⅛⅜⅝⅞⅑⅒])/gu, (_, whole: string | undefined, part: string) => `${Number(whole?.normalize('NFKC') ?? 0) + fractions.get(part)!}`)
     // A full-width comma only groups thousands when three digits follow it.
     .replace(/，(?![0-9０-９]{3}(?![0-9０-９]))/gu, ', ')
-    .normalize('NFKC').replace(/[\u200b-\u200f\u2060\ufeff\ue000-\uf8ff]/gu, '').replace(/[’‘´]/gu, "'").toLowerCase()]
+    .normalize('NFKC').replace(/[\u200b-\u200f\u2060\ufeff\ue000-\uf8ff]/gu, '').replace(/[’‘´]/gu, "'").replaceAll('⁄', '/').toLowerCase()]
     .map(character => traditional.get(character) ?? character).join('')
     .replace(/\b(won|can|isn|aren|wasn|weren|doesn|didn|don|hasn|haven|hadn|couldn|wouldn|shouldn)t\b/gu, "$1't")
     .replace(/(^|[\s,])[-−](?=\d)/gu, '$1minus ')
@@ -149,6 +152,7 @@ const adding = 'more|extra|additional|unexpected|spare|surplus|leftover|donated'
 const describing = `(?:[\\s-]+(?:${adding}|new|hungry|hot|cold|frozen|fresh|boxed|packed|prepared|cooked|free|vegetarian|halal))*`
 const vehicle = '(?:冷藏|冷凍|廂型|送餐|配送|小?貨)?車子?'
 const ordinals = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth']
+const parts = ['half', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth']
 const common = new Set(['park', 'north', 'south', 'east', 'west', 'city', 'centre', 'village', 'little', 'heights', 'glen', 'site', 'fictional'])
 const escape = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/]/gu, '\\$&')
 export const shortName = (name: string) => name.split(' · ').at(-1)!
@@ -192,7 +196,12 @@ export function markUp(message: string, sites: Place[]) {
   swap(`(${number}|\\ban?)\\s+(?:(?:hours?|hrs?)\\s+and\\s+(?:a\\s+)?(half|quarter)|and\\s+a\\s+(half|quarter)\\s+(?:hours?|hrs?))\\b`,
     (hour, after, before) => time(whole(amounts(hour).map(h => h * 60 + ((after ?? before) === 'half' ? 30 : 15)))))
   swap(`(${number})(?:個半(?:小時|鐘頭|鐘)|個?(?:小時|鐘頭)半)`, hour => time(whole(amounts(hour).map(h => h * 60 + 30))))
-  swap('\\bhalf[\\s-]+(?:an?[\\s-]+)?(?:hour|hr)\\b|(?<![\\d.,/])1[/⁄]2\\s*(?:an?\\s+)?(?:hour|hr)\\b|半個?(?:小時|鐘頭|鐘)', () => time([30]))
+  const part = (above: number, below: number) => time(above < below ? whole([60 * above / below]) : [])
+  swap(`(${number})\\s*分之\\s*(${number})個?(?:小時|鐘頭)`, (below, above) => part(amounts(above)[0], amounts(below)[0]))
+  swap('(?<![\\d.,/])(\\d{1,2})\\s*/\\s*(\\d{1,2})\\s*(?:of\\s+)?(?:an?\\s+)?(?:hour|hr)\\b', (above, below) => part(Number(above), Number(below)))
+  swap(`\\b(?:(an?|one|two|three|four|five)[\\s-]+)?(${parts.slice(1).join('|')})s?\\s+of\\s+an\\s+hour\\b`, (above, below) => part(amounts(above ?? 'a')[0], parts.indexOf(below!) + 2))
+  swap(`(?<![\\d.,/])(\\d+\\.\\d+)\\s+of\\s+an\\s+hour\\b`, value => time(whole([Number(value) * 60])))
+  swap('\\bhalf[\\s-]+(?:of\\s+)?(?:an?[\\s-]+)?(?:hour|hr)\\b|半個?(?:小時|鐘頭|鐘)', () => time([30]))
   swap('\\bthree[\\s-]quarters\\s+of\\s+an\\s+hour\\b|三刻鐘', () => time([45]))
   swap('\\b(?:a\\s+)?quarter[\\s-]+(?:of\\s+an\\s+)?hour\\b|一刻鐘', () => time([15]))
   swap('\\b(?:a\\s+)?couple(?:\\s+of)?\\s+(minutes|mins|hours|hrs)\\b', unit => time([unit!.startsWith('h') ? 120 : 2], true))
@@ -203,7 +212,16 @@ export function markUp(message: string, sites: Place[]) {
   swap(`${span}${loosely}${more}[\\s-]*(?:(?:minutes?|mins?)\\b|分鐘|分(?=$|[^\\p{Script=Han}]|[後內左才就了到前可修以之的]))`,
     (first, last, rough) => time(between(first, last!, rough), !!rough))
   swap(`(?<![\\d.,])(${arabic})m\\b`, value => time(whole(amounts(value)), true))
-  swap('\\b(?:an?|another|(?:the\\s+)?next)\\s+(?:full\\s+|whole\\s+|solid\\s+)?(?:hour|hr)\\b', () => time([60]))
+  // "The better part of an hour" is not an hour.
+  swap('(?<!(?:\\b(?:part|most|much|bulk|fraction|percent)|[\\d%])\\s+of\\s+)\\b(?:an?|another|(?:the\\s+)?next)\\s+(?:full\\s+|whole\\s+|solid\\s+)?(?:hour|hr)\\b', () => time([60]))
+  swap('(?<!\\b(?:wait|just|hold\\s+on|hang\\s+on|give\\s+(?:me|us)|half)\\s+)\\b(?:an?|another|(?:the\\s+)?next)\\s+(?:full\\s+|whole\\s+)?(?:minute|min)\\b', () => time([1]))
+  // "20 minutes plus 20 minutes" is 40. Without a word that adds them up, two times stay two times.
+  const sum = /([\ue000-\uf8ff])\s*(?:(?:(?:plus|\+|and|then)\s+)?another|plus|\+|再加上?|加上?)\s*([\ue000-\uf8ff])/u
+  for (let match = sum.exec(text); match; match = sum.exec(text)) {
+    const both = [match[1], match[2]].map(character => found[character.charCodeAt(0) - 0xe000])
+    const exact = both.every(item => item.mark === 'T' && item.values.length === 1 && !item.loose)
+    text = text.replace(sum, exact ? put({ mark: 'T', values: [both[0].values[0] + both[1].values[0]] }) : `$1 $2 +`)
+  }
   swap('\\b(?:for\\s+)?(?:(?:all|the\\s+whole|the\\s+entire|the\\s+full|a\\s+full)\\s+day(?:\\s+long)?|(?:the\\s+)?(?:rest|remainder)\\s+of\\s+(?:the\\s+day|today)|the\\s+day(?!\\s+(?:after|before)))\\b|' +
     '\\b(?:un)?till?\\s+(?:tomorrow|next\\s+week|(?:the\\s+)?end\\s+of\\s+(?:the\\s+)?day)\\b|一?整天|全天|整日|全日|到明天|明天才(?:能|會|可以)*(?:修好|好|回來|修)',
   () => [{ mark: 'D', values: [] }])

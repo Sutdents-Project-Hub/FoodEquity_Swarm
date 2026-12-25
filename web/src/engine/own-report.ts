@@ -1,6 +1,6 @@
 import { amounts, markUp, normalize as readable, shortName } from './intake-numbers.ts'
 import { explain } from './intake-words.ts'
-import { isApproximate, matchesMessage, parseIntake, supportedChanges } from './intake.ts'
+import { askWhether, describedChanges, isApproximate, matchesMessage, modelReplySchema, parseIntake } from './intake.ts'
 import type { IntakeContext, Reading } from './intake.ts'
 import { disruptionSchema } from './model.ts'
 import type { Disruption } from './model.ts'
@@ -270,17 +270,33 @@ export function supportsChange(message: string, change: Disruption, context: Int
 }
 
 /**
- * The changes a model may still choose from, at most one of each kind. Empty when a model cannot improve the reading: the rules
- * read the message, they know a reason to ask, or they already offer one complete answer to tap.
+ * The changes a model may choose from when the rules know everything in a message except the words for what happened.
+ * Empty when the rules read the message, see a reason to ask, or already offer one complete answer to tap.
  */
 export function openChanges(message: string, context: IntakeContext): Disruption[] {
   const rules = readReport(message, context)
-  if (rules.status === 'confirm' || rules.choices?.length && !rules.estimate && new Set(rules.choices.map(choice => choice.type)).size === 1) return []
-  const named = swap(settled(message), tellApart(settled(message), context).context, whole)
-  return supportedChanges(named.message, named.context).filter(change => supportsChange(message, change, context))
+  if (rules.status === 'confirm' || new Set(rules.choices?.map(choice => choice.type)).size === 1) return []
+  const named = swap(message, tellApart(message, context).context, whole)
+  return describedChanges(named.message, named.context).filter(change => supportsChange(message, change, context))
 }
 
-export function isRough(message: string, context: IntakeContext) {
+/**
+ * The reading after a model named what happened. It is always a question, never a change that is ready to apply,
+ * because no check of ours can prove that a model understood a sentence the rules do not. The other answers stay.
+ * `undefined` keeps the question of the rules: the model found nothing, or the reply holds anything but one open kind.
+ */
+export function askAfterModel(message: string, context: IntakeContext, reply: unknown): { result: Reading & { status: 'clarify' }; model: string } | undefined {
+  const { data } = modelReplySchema.safeParse(reply)
+  const open = openChanges(message, context)
+  const change = open.find(({ type }) => type === data?.happened)
+  if (!data || !change) return undefined
+  return { model: data.model, result: {
+    status: 'clarify', question: askWhether(change, context.sites, han.test(message)), choices: [change, ...open.filter(other => other !== change)],
+    ...(isRough(message, context) ? { approximate: true } : {}),
+  } }
+}
+
+function isRough(message: string, context: IntakeContext) {
   const named = swap(message, tellApart(message, context).context, whole)
   return isApproximate(named.message, named.context)
 }
