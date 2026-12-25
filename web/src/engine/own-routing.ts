@@ -25,6 +25,8 @@ type Run = { cost: number; changed: number; loads: (Timed | undefined)[] }
 type Draft = { stops: number[][]; waits: number[]; runs: Run[]; got: number[]; cost: number; delivered: number; score: number }
 type Change = [load: number, stops: number[], wait?: number]
 type Drop = { load: number; site: number; arrive: number; count: number; from: number[] }
+/** Who gets what: meals of each batch at each drop, and what is left of the batches and of the room on each load. */
+type Count = { got: number[]; delivered: number; drops: { load: number; site: number; loadAt: number; arrive: number; from: number[] }[]; left: number[]; free: number[] }
 
 /**
  * Routes for a food bank's own day. The simulated days never come here, so the recorded experiment stays as it was.
@@ -131,44 +133,111 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
   share(most)
 
   const lotMeals = lots.map(lot => lot.meals)
-  const spare: number[] = []
-  const left: number[] = []
   const soonest = [...lots.keys()]
   const latest = [...soonest].sort((a, b) => lots[b].readyAt - lots[a].readyAt || a - b)
+  /** Set for the last part of the search, which also looks for sites that need two visits with different food. */
+  let split = false
+  /** With few sites that search can be thorough and still quick. */
+  const few = sites.filter((_, site) => open[site] && wanted[site]).length <= 5
   /** A quick count of who gets what. Food that expires first goes first, unless an early load then goes out half empty. */
-  function count(stops: number[][], runs: Run[]) {
+  function count(stops: number[][], runs: Run[]): Count {
     const first = countIn(soonest, stops, runs)
-    if (readyTimes.length < 2 || first.delivered >= Math.min(supply, all.reduce((sum, load) =>
-      sum + Math.min(room[load], stops[load].reduce((meals, site) => meals + wanted[site], 0)), 0))) return first
-    const second = countIn(latest, stops, runs)
-    return second.delivered > first.delivered ? second : first
+    if (lots.length < 2) return first
+    const most = Math.min(supply, all.reduce((sum, load) => sum + Math.min(room[load], stops[load].reduce((meals, site) => meals + wanted[site], 0)), 0))
+    if (first.delivered >= most) return first
+    const second = readyTimes.length < 2 ? first : countIn(latest, stops, runs)
+    const best = second.delivered > first.delivered ? second : first
+    if (split && best.delivered < most) while (exchange(best));
+    return best
   }
   /** Every site gets its share, then what is left on board goes to anyone who still needs it. */
-  function countIn(order: number[], stops: number[][], runs: Run[]) {
+  function countIn(order: number[], stops: number[][], runs: Run[]): Count {
     const got = sites.map(() => 0)
     const visits = sites.map(() => 0)
-    for (const load of all) { spare[load] = room[load]; for (const site of stops[load]) visits[site]++ }
-    for (let lot = 0; lot < lots.length; lot++) left[lot] = lotMeals[lot]
-    const timed = all.map(load => runs[loadVan[load]].loads[load - fleet[loadVan[load]].first])
-    const queue = all.filter(load => stops[load].length).sort((a, b) => timed[a]!.loadAt - timed[b]!.loadAt || a - b)
+    const left = [...lotMeals]
+    const free = [...room]
+    const drops: Count['drops'] = []
+    const queue = all.filter(load => stops[load].length).map(load => {
+      const timed = runs[loadVan[load]].loads[load - fleet[loadVan[load]].first]!
+      const list = stops[load].map((site, at) => {
+        visits[site]++
+        return { load, site, loadAt: timed.loadAt, arrive: timed.arrive[at], from: lots.map(() => 0) }
+      })
+      drops.push(...list)
+      return list
+    }).sort(([a], [b]) => a.loadAt - b.loadAt || a.load - b.load)
     let delivered = 0
     // Sites with one visit go first, because the others can wait for their second.
-    for (let pass = 0; pass < 3; pass++) for (const load of queue) for (let at = 0; at < stops[load].length && spare[load]; at++) {
-      const site = stops[load][at]
+    for (let pass = 0; pass < 3; pass++) for (const list of queue) for (const drop of list) {
+      const { load, site } = drop
+      if (!free[load]) break
       if (pass < 2 && (visits[site] > 1) !== (pass === 1)) continue
-      let meals = Math.min(spare[load], (pass < 2 ? shares[site] : wanted[site]) - got[site])
+      let meals = Math.min(free[load], (pass < 2 ? shares[site] : wanted[site]) - got[site])
       for (const lot of order) {
-        if (!meals) break
-        if (!left[lot] || lots[lot].useBy < timed[load]!.arrive[at] || lots[lot].readyAt > timed[load]!.loadAt) continue
+        if (meals <= 0) break
+        if (!left[lot] || !carries(drop, lot)) continue
         const part = Math.min(meals, left[lot])
         left[lot] -= part
-        spare[load] -= part
+        free[load] -= part
+        drop.from[lot] += part
         got[site] += part
         delivered += part
         meals -= part
       }
     }
-    return { got, delivered }
+    return { got, delivered, drops, left, free }
+  }
+  const carries = ({ loadAt, arrive }: Count['drops'][number], lot: number) => lots[lot].useBy >= arrive && lots[lot].readyAt <= loadAt
+
+  /**
+   * Meals that one drop gives up can feed two others: one takes over the batch, the other the room on the van or the need
+   * at the site. Adding meals one at a time never finds this, because every drop already has all it can get.
+   */
+  function exchange(count: Count): boolean {
+    const { got, drops, left, free } = count
+    const [forLoad, forSite] = [lots.length + 1, (lots.length + 1) * (all.length + 1)]
+    /** Drops that could take more from a batch, by what they wait for. */
+    const waiting = new Map<number, { drop: Count['drops'][number]; lot: number; meals: number }>()
+    for (const drop of drops) for (const lot of lots.keys()) if (carries(drop, lot)) {
+      const { load, site } = drop
+      const amounts = [left[lot], free[load], wanted[site] - got[site]]
+      const key = (amounts[0] ? 0 : lot + 1) + (amounts[1] ? 0 : (load + 1) * forLoad) + (amounts[2] ? 0 : (site + 1) * forSite)
+      const meals = Math.min(...amounts.map(amount => amount || Infinity))
+      if (meals > (waiting.get(key)?.meals ?? 0)) waiting.set(key, { drop, lot, meals })
+    }
+    const give = (drop: Count['drops'][number], lot: number, meals: number) => {
+      drop.from[lot] += meals
+      left[lot] -= meals
+      free[drop.load] -= meals
+      got[drop.site] += meals
+      count.delivered += meals
+    }
+    const more = waiting.get(0)
+    if (more) { give(more.drop, more.lot, more.meals); return true }
+    for (const drop of drops) for (const lot of lots.keys()) if (drop.from[lot]) {
+      const { load, site } = drop
+      const [batch, space, need] = [lot + 1, (load + 1) * forLoad, (site + 1) * forSite]
+      for (const [a, b] of [[batch, space], [batch, need], [space, need], [batch, space + need], [space, batch + need], [need, batch + space]]) {
+        const [one, other] = [waiting.get(a), waiting.get(b)]
+        if (!one || !other) continue
+        /** Both take from what is left, and one of them may use what the first drop frees. */
+        const share = (amount: number, freed: boolean, ...uses: boolean[]) => {
+          const taken = uses.filter(Boolean).length - Number(freed)
+          return taken > 0 ? Math.floor(amount / taken) : Infinity
+        }
+        const meals = Math.min(drop.from[lot], ...[one, other].flatMap(({ drop: to, lot: from }) => [
+          share(left[from], from === lot, one.lot === from, other.lot === from),
+          share(free[to.load], to.load === load, one.drop.load === to.load, other.drop.load === to.load),
+          share(wanted[to.site] - got[to.site], to.site === site, one.drop.site === to.site, other.drop.site === to.site),
+        ]))
+        if (!meals) continue
+        give(drop, lot, -meals)
+        give(one.drop, one.lot, meals)
+        give(other.drop, other.lot, meals)
+        return true
+      }
+    }
+    return false
   }
 
   const shortfall = (got: number[]) => got.reduce((sum, meals, site) => {
@@ -321,6 +390,17 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
         const both = [...new Set([...stopsOf(first), ...stopsOf(first + 1)])]
         if (stopsOf(first + 1).length) once(attempt([first, both, wait], [first + 1, []]))
       }
+      // A site can take part of its meals early and the rest from food that is ready later. That load also takes the stops
+      // after it, and maybe one more site.
+      for (const { first, loads } of fleet) for (const wait of split && loads > 1 && current.delivered < most ? readyTimes.slice(1) : []) {
+        for (let cut = 1; cut <= stopsOf(first).length; cut++) for (const again of stopsOf(first).slice(0, cut)) {
+          const [early, late] = [stopsOf(first).slice(0, cut), [...new Set([again, ...stopsOf(first).slice(cut), ...stopsOf(first + 1)])]]
+          const short = [...sites.keys()].filter(site => open[site] && current.got[site] < wanted[site] && !late.includes(site))
+          for (const list of [late, ...short.flatMap(site => [[...late, site], [site, ...late]])]) {
+            if (operations < limit && once(attempt([first, early, 0], [first + 1, list, wait]))) break
+          }
+        }
+      }
       for (const from of all) for (const to of all) for (let a = 0; a < stopsOf(from).length && operations < limit; a++) {
         const site = stopsOf(from)[a]
         const rest = stopsOf(from).toSpliced(a, 1)
@@ -352,11 +432,13 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
     }
   }
 
-  /** Gives a van two short trips with one site each, which no single change leads to. */
+  /** Gives a van two short trips, which no single change leads to. With few sites, that is every pair of trips with one or two stops. */
   function refill() {
     const wanting = [...sites.keys()].filter(site => open[site] && wanted[site])
-    for (const { first, loads } of fleet) if (loads > 1) for (const one of wanting) for (const other of wanting) {
-      if (current.delivered < most) attempt([first, [one], 0], [first + 1, [other], 0])
+    const every = split && few
+    const trips = [...wanting.map(site => [site]), ...every ? wanting.flatMap(one => wanting.filter(other => other !== one).map(other => [one, other])) : []]
+    for (const { first, loads } of fleet) if (loads > 1) for (const one of trips) for (const other of trips) for (const wait of every ? [0, ...readyTimes.slice(1)] : [0]) {
+      if (current.delivered < most) attempt([first, one, 0], [first + 1, other, wait])
     }
   }
 
@@ -456,7 +538,7 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
   const vansAt = (stops: number[][]) => sites.map((_, site) => new Set(all.filter(load => stops[load].includes(site)).map(load => loadVan[load])))
 
   const effort = 16000 + 30 * sites.length * all.length
-  if (options.routing === 'fixed') follow(effort)
+  if (options.routing === 'fixed') { follow(effort); split = true }
   else {
     build(shares)
     drafted = vansAt(current.stops)
@@ -483,6 +565,30 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
       improve(effort * (1 + round / 2))
       shake(effort * (1 + round / 2))
     }
+    if (current.delivered < most && lots.length > 1) {
+      split = true
+      const before = current
+      current = complete(current.stops, current.waits, current.runs)
+      refill()
+      const rest = operations + effort * .3
+      improve(rest)
+      shake(rest)
+      if (current.delivered > before.delivered) {
+        share(current.delivered)
+        current = complete(current.stops, current.waits, current.runs)
+        improve(rest + effort * .1)
+      }
+      if (current.delivered < most && few) {
+        // The share of a site can hold back food that only another drop can use, so the last try fills every drop.
+        const [best, kept] = [current, shares]
+        shares = sites.map((_, site) => open[site] ? wanted[site] : 0)
+        current = complete(current.stops, current.waits, current.runs)
+        refill()
+        improve(operations + effort * .1)
+        if (current.delivered <= best.delivered) [current, shares] = [best, kept]
+      }
+    }
+    split = true
   }
   return finish()
 
@@ -560,13 +666,17 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
   /** The rule names a site for each meal, and a van must be able to bring it. Meals already placed move over to make room. */
   function handOut(stops: number[][], runs: Run[]) {
     const fair = placeMeals(stops, runs, {})
-    const { got, delivered } = count(stops, runs)
+    const counted = count(stops, runs)
+    const { got, delivered } = counted
     if (fair.meals >= delivered) return fair
     // Meals can be lost when the rule fills a van that carries the only food another trip can use. More meals come first.
     const fuller = placeMeals(stops, runs, Object.fromEntries(sites.map((site, index) => [site.id, got[index]])))
-    return fuller.meals > fair.meals ? fuller : fair
+    if (fuller.meals >= delivered) return fuller
+    const counts = placeMeals(stops, runs, Object.fromEntries(sites.map((site, index) => [site.id, got[index]])), counted)
+    return [counts, fuller, fair].reduce((best, next) => next.meals > best.meals ? next : best)
   }
-  function placeMeals(stops: number[][], runs: Run[], caps: Record<string, number>) {
+  /** With `counted`, every drop gets the meals of that count, and the rule only says who at the site they are for. */
+  function placeMeals(stops: number[][], runs: Run[], caps: Record<string, number>, counted?: Count) {
     const timed = all.map(load => runs[loadVan[load]].loads[load - fleet[loadVan[load]].first])
     const drops: Drop[] = all.flatMap(load => stops[load].map((site, at) => ({ load, site, arrive: timed[load]!.arrive[at], count: 0, from: lots.map(() => 0) })))
     const visits = sites.map((_, site) => drops.filter(drop => drop.site === site))
@@ -628,7 +738,13 @@ export function planOwnRoutes(snapshot: Snapshot, options: Options, ceiling = In
       return true
     }
 
-    const given = allocate(sites, needs, supply, options, caps, site => visits[numberOf.get(site.id)!].some(drop => find(drop)), had)
+    if (counted) for (const drop of drops) {
+      drop.from = [...counted.drops.find(({ load, site }) => load === drop.load && site === drop.site)!.from]
+      drop.count = drop.from.reduce((sum, meals) => sum + meals, 0)
+      free[drop.load] -= drop.count
+      for (const [lot, meals] of drop.from.entries()) left[lot] -= meals
+    }
+    const given = allocate(sites, needs, supply, options, caps, site => !!counted || visits[numberOf.get(site.id)!].some(drop => find(drop)), had)
     for (const list of visits) for (const small of list) {
       const large = list.find(drop => drop !== small && drop.count > small.count)
       if (!large || small.count >= smallDrop) continue

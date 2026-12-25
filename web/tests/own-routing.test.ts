@@ -82,6 +82,16 @@ describe('routes for a food bank’s own day', () => {
       expect(plan.unmet.map(entry => [entry.siteId, entry.code]), label).toEqual([['place-1', 'supply'], ['place-2', 'window']])
     })
   })
+
+  it('feeds a site from two batches when the first trip should leave food behind for another site', () => {
+    // B can only use the first batch, so every meal A takes from it is one that B misses. A x and B 60 - x leaves A
+    // 60 - x of the second batch, and the second trip has room for 60. The best is x = 30: 90 meals.
+    const day = open([long, 'A,Annex,60,08:00,10:25,100', 'B,Annex,60,10:30,10:32,0'], [{ meals: 60, readyAt: 480, useBy: 840 }, { meals: 60, readyAt: 600, useBy: 625 }], [60])
+    each(day, (plan, label) => {
+      expect(drops(plan, day.snapshot.world), label).toEqual([['A 30 at 496'], ['A 30 at 616', 'B 30 at 630']])
+      expect(plan.metrics.onTime, label).toBe(90)
+    })
+  })
 })
 
 describe('two loads a day for each van, whatever plan they belong to', () => {

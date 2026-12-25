@@ -6,8 +6,8 @@
     "cost": 385676.93
   },
   "own": {
-    "meals": 647218,
-    "cost": 400334.79
+    "meals": 647221,
+    "cost": 400404.13
   },
   "moreMeals": 384,
   "fewerMeals": 1,
@@ -53,7 +53,7 @@
       },
       "own": {
         "meals": 222113,
-        "cost": 129500.08
+        "cost": 129489.47
       },
       "moreMeals": 99,
       "fewerMeals": 0,
@@ -75,8 +75,8 @@
         "cost": 127052.49
       },
       "own": {
-        "meals": 222192,
-        "cost": 129463.01
+        "meals": 222195,
+        "cost": 129542.96
       },
       "moreMeals": 95,
       "fewerMeals": 0,
