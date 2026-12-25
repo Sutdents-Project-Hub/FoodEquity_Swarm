@@ -133,6 +133,9 @@ const range = /(?<!(?:vans?|trucks?|vehicles?|reefers?|sites?|stops?|站點?|車
 /** A dash after one of these is a minus: "late by - 20", 多了 - 5. After any other word it may only divide the sentence. */
 const leading = /(?:(?<![\p{L}])(?:by|of|is|are|was|were|be|has|have|had|got|about|only)|[了是為有加增約晚慢遲])$/u
 
+/** So is a hyphen after "sorry" or 更正, unless a dash also comes before the word. */
+const takesBack = /(?<![-–—]\s*)(?:(?<![\p{L}])(?:sorry|correction|wait|no|actually|rather|oops|instead|i mean|i meant|make (?:it|that)|scratch that)|更正|不對|[說講打搞弄寫記]錯了?|我是說|改成|才對)$/u
+
 /** Numbers with a minus in front. The reader finds the number and leaves the sign out. `unsure` ones follow a dash that may divide the sentence. */
 function belowZero(message: string) {
   const text = readable(message)
@@ -146,7 +149,7 @@ function belowZero(message: string) {
     const dash = /^[-−–—]/u.test(mark)
     if (dash && (range.test(end) || /(?:van|truck|vehicle|reefer|site|stop)$/u.test(before))) continue
     const joined = han.test(end.at(-1) ?? '') && end === before && !/^\s/u.test(after)
-    const divides = dash && !joined && /[\p{L}\p{N})]$/u.test(end) && !leading.test(end)
+    const divides = dash && !mark.includes('−') && !joined && /[\p{L}\p{N})]$/u.test(end) && !leading.test(end) && (mark.includes('—') || !takesBack.test(end))
     found[divides ? 'unsure' : 'sure'].push(...values)
   }
   return found
@@ -178,7 +181,7 @@ function usable(message: string, context: IntakeContext, reading: Reading): Read
 }
 
 /** 等等 on its own takes something back, like "wait". The reader knows 不對. */
-const hold = /(?<=^|[,，。.;；、!！…\s])(?:等等|等一下|等下|慢著|慢着)(?=\s*(?:[,，。.;；、!！…]|是|應該|应该|$))/gu
+const hold = /(?<=^|[,，。.;；、!！…\s])(?:等等|等一下|等下|慢著|慢着)(?=\s*(?:[-−–—,，。.;；、!！…]|是|應該|应该|$))/gu
 
 /** What was said of the food, not of the van. The place in the middle stays in the message. A subject that includes the van does not match. */
 const saidOfFood = (english: string, chinese: string) => {
