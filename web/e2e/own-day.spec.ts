@@ -334,7 +334,7 @@ test('says what is wrong before it plans, and never shows a broken number', asyn
   const late = filled([900, 0, 50], 1, 20, (_, index) => index === 2 ? { opens: 60, closes: 120 } : {})
   await openSetup(page, late)
   await expect(page.locator('.ready-list')).toContainText('No van can get there while it is open')
-  await expect(page.locator('.ready-list')).toContainText('Needs more than two full vans')
+  await expect(page.locator('.ready-list')).toContainText('Needs more than the vans can bring in two loads each')
   await expect(page.locator('.ready-list')).toContainText('There is food for 2.1% of people')
   await button(page, 'Plan this day').click()
   await expect(page.locator('.headcount')).toHaveText('930')
