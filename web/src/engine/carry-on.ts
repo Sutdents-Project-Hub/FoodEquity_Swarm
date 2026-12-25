@@ -109,7 +109,9 @@ export function carryOn({ world, receipts, before, effects, at, out, spare, plan
     // A van that is already driving, or waiting outside, is only held up while it is stopped.
     if (from <= now) due = Math.max(leg.arrive, now) + leave - now
     else {
-      if (!state.wasOut) leave = Math.max(leave, from)
+      // A repair can be done sooner than the drop where the van broke down. That drop still takes its time.
+      const served = Math.max(0, ...receipts.flatMap(({ vanId, at }) => vanId === trip.vanId && at >= trip.depart ? [at + service] : []))
+      leave = Math.max(leave, state.wasOut ? served : from)
       due = leave + leg.arrive - leg.depart
       if (next) {
         // This van stands still. When it moves on at another time, or a road closed since, it can take another way.

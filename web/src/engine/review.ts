@@ -106,11 +106,15 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
     return repairUnknown ? 1440 : unavailableUntil
   }
 
+  /** The last drop of the trip a van is on takes its time, whatever was reported since. */
+  const servedUntil = (vanId: string, depart: number) => receipts.reduce((until, receipt) =>
+    receipt.vanId === vanId && receipt.at >= depart ? Math.max(until, receipt.at + stay) : until, 0)
+
   // The way home of vans without a stop left is paid whatever the plan is. It is driven again here.
-  for (const { vanId, anchor, start, legs, returnAt } of snapshot.homeward) {
+  for (const { vanId, anchor, start, depart, legs, returnAt } of snapshot.homeward) {
     const van = world.vans.find(candidate => candidate.id === vanId)!
     const km = kilometres(anchor, world.depot.point)
-    const earliest = Math.max(legs[0].depart, world.now, drivesFrom(vanId, van.shift[0])) + drivingMinutes(km - 1e-6, speed)
+    const earliest = Math.max(legs[0].depart, world.now, servedUntil(vanId, depart), drivesFrom(vanId, van.shift[0])) + drivingMinutes(km - 1e-6, speed)
     if (returnAt < earliest) fail('return', `${vanId} cannot be back before ${earliest}.`, vanId)
     backAt.set(vanId, Math.max(returnAt, earliest))
     if (backAt.get(vanId)! < 1440) committed += km * van.costPerKm + (backAt.get(vanId)! - start) * van.costPerHour / 60
@@ -154,7 +158,7 @@ export function reviewPlan(snapshot: Snapshot, input: unknown): Review {
     const origin = moving ? trip.anchor : previous ? depot : anchors[vanId]?.point ?? depot
     const unavailableUntil = drivesFrom(vanId, van.shift[0])
     const earliest = moving ? world.now : Math.max(world.now, unavailableUntil, previous?.returnAt ?? Math.max(anchors[vanId]?.until ?? 0, backAt.get(vanId) ?? 0))
-    if (trip.start < earliest || (moving && trip.stops[0].arrive < unavailableUntil)) fail('availability', `${vanId} cannot start before ${earliest}.`, vanId)
+    if (trip.start < earliest || (moving && (trip.stops[0].arrive < unavailableUntil || (trip.legs[0]?.depart ?? 0) < servedUntil(vanId, trip.depart)))) fail('availability', `${vanId} cannot start before ${earliest}.`, vanId)
     if (origin.some((value, index) => value !== trip.anchor[index])) fail('position', 'Trip starts from the wrong position.', vanId)
     let km = moving ? 0 : kilometres(origin, depot)
     const atDepot = trip.start + drivingMinutes(km, speed)

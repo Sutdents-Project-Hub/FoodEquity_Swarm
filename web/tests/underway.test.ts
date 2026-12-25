@@ -171,6 +171,25 @@ describe('what is on board, and the way home', () => {
     const repaired = approve(run(timeline.day, { type: 'disrupt', at: 500, change: { type: 'breakdown', vanId: 'van-1', minutes: 20 } }))
     expect(repaired.approved!.plan.trips.map(({ vanId, loadAt, stops }) => [vanId, loadAt, stops[0].arrive])).toEqual([['van-2', 531, 547]])
   })
+
+  it('takes the time a drop needs, also when the van breaks down there and a short repair is known later', () => {
+    // With all meals handed over, or with 80 of them still on board.
+    for (const [stock, given] of [[100, 20], [200, 100]]) {
+      const start = approve(food(['A,Annex,100,08:00,08:20,0', 'B,Annex,0,08:00,08:50,0'], [100, { capacity: 100, out: 570 }], [{ meals: stock }]))
+      const day = run(hand(start, 'van-1', given), { type: 'disrupt', at: 497, change: { type: 'breakdown', vanId: 'van-1' } },
+        { type: 'disrupt', at: 498, change: { type: 'breakdown', vanId: 'van-1', minutes: 2 } }, { type: 'disrupt', at: 499, change: { type: 'surge', siteId: 'place-2', added: 80 } })
+      const { snapshot } = day
+      // It arrived at 8:16, so it can leave at 8:26 and is back at 8:37. B closes before it could be there.
+      expect(snapshot.homeward.map(({ returnAt }) => returnAt)).toEqual([517])
+      expect(run(day, { type: 'plan', options: equal }).proposal).toBeUndefined()
+
+      const early: Snapshot = { ...snapshot, holds: snapshot.holds.map(hold => ({ ...hold, until: 511 })),
+        homeward: snapshot.homeward.map(trip => ({ ...trip, returnAt: 511, legs: trip.legs.map(leg => ({ ...leg, depart: 500, arrive: 511 })) })), anchors: { 'van-1': { ...snapshot.anchors['van-1'], until: 511 } } }
+      const plan = planRoutes(early, equal)
+      expect(plan.trips.map(({ vanId, loadAt }) => [vanId, loadAt])).toEqual([['van-1', 511]])
+      expect(reviewPlan(early, plan).issues.map(issue => issue.code)).toEqual(expect.arrayContaining(['return', 'availability', ...given < 100 ? ['cargo'] : []]))
+    }
+  })
 })
 
 type Random = ReturnType<typeof draw>
