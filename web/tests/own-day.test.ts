@@ -501,7 +501,7 @@ describe('one-sentence reports about own sites', () => {
     const own = { vans, sites: [{ id: 'place-1', name: '東站' }, { id: 'place-2', name: 'North Hall' }] }
     const out = { type: 'breakdown', vanId: 'van-1' } as const
 
-    it.each(['1 號車的餐點壞掉了', '1 号车的餐点坏掉了', '餐點在 1 號車上壞掉了', '1 號車的貨都壞了，車沒事', '1 號車的餐點壞了，20 分鐘前', '餐點壞掉了', 'The meals in van 1 went bad', 'The meals in van 1 are broken', "Van 1's food is bad"])(
+    it.each(['1 號車的餐點壞掉了', '1 号车的餐点坏掉了', '餐點在 1 號車上壞掉了', '1 號車的貨都壞了，車沒事', '1 號車的餐點壞了，20 分鐘前', '餐點壞掉了', '1 號車的餐點剛剛壞掉了', '1 号车的餐点刚才都坏了', '1 號車的餐點突然壞了', 'The meals in van 1 went bad', 'The meals in van 1 are broken', "Van 1's food is bad"])(
       'never takes a van off the road because its food went bad: %s', message => {
         const reading = readReport(message, own)
         expect(reading).toEqual({ status: 'clarify', question: expect.stringMatching(/餐點壞了|food went bad/u) })
@@ -531,6 +531,19 @@ describe('one-sentence reports about own sites', () => {
         expect(readReport(message, own)).toEqual({ status: 'clarify', question: expect.stringMatching(/已經解決|already over/u) })
         expect(supportsChange(message, out, own)).toBe(false)
       })
+
+    it.each(['1號車的餐點沒問題，1號車壞了', '1號車壞了，2號車的餐點沒事', '2號車上的便當沒問題，1號車壞了', '2号车的餐点没问题，1号车坏了', 'Van 2’s food is fine, van 1 broke down.', 'The food on van 2 is fine, van 1 broke down', 'Van 1 broke down, the food in van 1 is fine'])(
+      'reports the van that broke down, not the one whose food is fine: %s', message => {
+        expect(readReport(message, own)).toEqual({ status: 'confirm', change: out })
+        expect(supportsChange(message, out, own)).toBe(true)
+        expect(supportsChange(message, { ...out, vanId: 'van-2' }, own)).toBe(false)
+      })
+
+    it('keeps the van that only the food mentions when no other one is named', () => {
+      expect(readReport('1 號車的餐點沒事，車壞了', own)).toMatchObject({ status: 'clarify', choices: [out] })
+      expect(readReport('2 號車的餐點壞了，1 號車也壞了', own)).toMatchObject({ status: 'clarify', choices: [out] })
+      expect(readReport('Van 1 food is fine', own)).toMatchObject({ status: 'clarify', question: expect.stringContaining('Van 1') })
+    })
 
     it('keeps how long donated food stays good', () => {
       for (const message of ['30 meals donated, ready now, good for 60 minutes', '捐 30 份餐，現在可取，餐點 60 分鐘後會壞掉', '捐 30 份餐，現在可取，可放 60 分鐘，餐點沒問題']) {

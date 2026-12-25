@@ -183,22 +183,25 @@ function usable(message: string, context: IntakeContext, reading: Reading): Read
 /** 等等 on its own takes something back, like "wait". The reader knows 不對. */
 const hold = /(?<=^|[,，。.;；、!！…\s])(?:等等|等一下|等下|慢著|慢着)(?=\s*(?:[-−–—,，。.;；、!！…]|是|應該|应该|$))/gu
 
-/** What was said of the food, not of the van. The place in the middle stays in the message. A subject that includes the van does not match. */
+/** What was said of the food, not of the van. It also finds which van the food is on. A subject that includes the van does not match. */
 const saidOfFood = (english: string, chinese: string) => {
   const people = { en: '(?:driver|crew|everyone|everybody)', zh: '(?:司[机機]|人[员員]?|大家)' }
   const food = { en: '(?:food|meals?|lunch(?:es)?|dinners?|cargo)', zh: '(?:餐[点點盒食]?|便[当當]|食物|[饭飯]菜?|[热熱]食|[货貨]物?|食材)' }
   return [
-    new RegExp(`(?<![\\p{L}\\p{N}])(?<!(?:van|truck|vehicle|it|\\d)\\s*(?:and|&)\\s*(?:(?:the|its|our|all)\\s+)*)(?:(?:the|our|its|all|some|any)\\s+)*(?:${people.en}\\s+and\\s+(?:the\\s+)?)?` +
+    new RegExp(`(?<![\\p{L}\\p{N}])(?<!(?:van|truck|vehicle|it|\\d)\\s*(?:and|&)\\s*(?:(?:the|its|our|all)\\s+)*)((?:the\\s+)?(?:van|truck|vehicle)\\s*#?\\d+(?:['’]s)?\\s+)?(?:(?:the|our|its|all|some|any)\\s+)*(?:${people.en}\\s+and\\s+(?:the\\s+)?)?` +
       `(?:(?<!(?:van|truck|vehicle|site|stop)\\s*#?)\\d+\\s+)?${food.en}(?:\\s+and\\s+(?:the\\s+)?${people.en})?(\\s+(?:in|on|inside)\\s+(?:(?:the\\s+)?(?:van|truck)(?:\\s*#?\\d+)?|board|it))?` +
       `(?:['’]s|\\s+(?:is|are|was|were|has|have|got|all|still|also|already|just|probably|may|might|be|been|will|looks?|seems?))*\\s+(?:${english})(?![\\p{L}\\p{N}])(?!\\s*(?:for|in|within|after|before|by|at|until|till?|to|if|\\d))`, 'giu'),
-    new RegExp(`(?<![送载載运運带帶发發装裝拿][着著]?\\s*|[和跟与與及、]\\s*)(?:${people.zh}\\s*[和跟与與及、]\\s*)?(?:[\\d〇一二兩两三四五六七八九十百]+\\s*[份個个盒]\\s*的?\\s*)?${food.zh}(?:\\s*[和跟与與及、]\\s*${people.zh})?` +
-      `(\\s*在[^,，。;；]{0,10}?[上里裡内內])?(?:\\s|目前|[现現]在|都|也|[还還]|全部?|整批|已[经經]?|好像|可能|大概|[应應][该該]|有些|有[点點]|部分|是|快|要|[会會]|[开開]始)*(?:${chinese})`, 'gu'),
+    new RegExp(`(?<![送载載运運带帶发發装裝拿][着著]?\\s*|[和跟与與及、]\\s*)((?:\\d+|[一二兩两三四五六七八九十]+)\\s*[號号]\\s*[車车]\\s*[上里裡内內]?\\s*的?\\s*)?(?:${people.zh}\\s*[和跟与與及、]\\s*)?(?:[\\d〇一二兩两三四五六七八九十百]+\\s*[份個个盒]\\s*的?\\s*)?${food.zh}(?:\\s*[和跟与與及、]\\s*${people.zh})?` +
+      `(\\s*在[^,，。;；]{0,10}?[上里裡内內])?(?:\\s|目前|[剛刚][剛刚才]?|突然|[现現]在|都|也|[还還]|全部?|整批|已[经經]?|好像|可能|大概|[应應][该該]|有些|有[点點]|部分|是|快|要|[会會]|[开開]始)*(?:${chinese})`, 'gu'),
   ]
 }
 const fine = saidOfFood("fine|ok(?:ay)?|good|safe|intact|all\\s*right|unaffected|undamaged|unharmed|(?:not|(?:is|are|was|were)n['’]t)\\s+(?:affected|damaged)", '(?:[没沒]事|[没沒][问問][题題]|[没沒][坏壞]|[没沒]有?受?影[响響]|未受影[响響]|[还還]好|完好|正常|安全|ok)了?')
 const spoiled = saidOfFood('(?:went|gone|going|go|goes)\\s+(?:bad|off)|bad|spoil(?:s|ed|t|ing)?|rotten|rotted|ruined|expired|broken|dead', '(?:[坏壞]|[餿馊]|酸|臭|[变變][质質]|[发發]霉|[过過]期(?![时時前日])|不能吃|[报報][废廢])(?:掉|了)*')
+/** The van the food is on stays in the message, unless the message is about another one: "the food on van 1 is fine, van 2 broke down". */
 const without = (message: string, said: RegExp[]) => {
-  const rest = said.reduce((text, pattern) => text.replace(pattern, (_, place?: string) => place ?? ''), message)
+  const strip = (keep: boolean) => said.reduce((text, pattern) => text.replace(pattern, (_, owner = '', place = '') => keep ? owner + place : ''), message)
+  const bare = strip(false)
+  const rest = markUp(bare, []).items.some(({ mark }) => mark === 'V') ? bare : strip(true)
   return /[\p{L}\p{N}]/u.test(rest) ? rest : message
 }
 /** "Van 2 broke down, food is fine" is a report about the van. */
