@@ -487,6 +487,48 @@ describe('one-sentence reports about own sites', () => {
     })
   })
 
+  describe('messages about the food on a van', () => {
+    const own = { vans, sites: [{ id: 'place-1', name: '東站' }, { id: 'place-2', name: 'North Hall' }] }
+    const out = { type: 'breakdown', vanId: 'van-1' } as const
+
+    it.each(['1 號車的餐點壞掉了', '1 号车的餐点坏掉了', '餐點在 1 號車上壞掉了', '1 號車的貨都壞了，車沒事', '1 號車的餐點壞了，20 分鐘前', '餐點壞掉了', 'The meals in van 1 went bad', 'The meals in van 1 are broken', "Van 1's food is bad"])(
+      'never takes a van off the road because its food went bad: %s', message => {
+        const reading = readReport(message, own)
+        expect(reading).toEqual({ status: 'clarify', question: expect.stringMatching(/餐點壞了|food went bad/u) })
+        expect(supportsChange(message, out, own)).toBe(false)
+      })
+
+    it('still asks about what else the message says', () => {
+      expect(readReport('1 號車壞掉了', own)).toEqual({ status: 'confirm', change: out })
+      for (const message of ['1 號車壞了，餐點也壞了', '1 號車和餐點都壞了', '1 號車載著餐點壞掉了', 'Van 1 broke down and the meals went bad']) {
+        expect(readReport(message, own), message).toMatchObject({ status: 'clarify', choices: [out] })
+      }
+      for (const message of ['1 號車延誤 20 分鐘，餐點壞了', 'Van 1 is 20 minutes late, the food went bad']) {
+        expect(readReport(message, own), message).toMatchObject({ status: 'clarify', question: expect.stringContaining('20'), choices: [{ type: 'delay', vanId: 'van-1', minutes: 20 }] })
+      }
+    })
+
+    it.each<[string, number | undefined]>([['1 號車壞了，餐點沒事', undefined], ['1 号车坏了，餐点没事', undefined], ['1 號車壞了，餐點都沒問題，要修 30 分鐘', 30], ['1 號車拋錨，司機和餐點都沒事', undefined],
+      ['Van 1 broke down, food is fine', undefined], ['Van 1 broke down but the meals are ok', undefined], ['Van 1 broke down for 40 minutes, the driver and the food are fine', 40], ["Van 1 broke down and the food isn't affected", undefined],
+    ])('does not call a breakdown over because the food is fine: %s', (message, minutes) => {
+      const change = { ...out, ...(minutes && { minutes }) }
+      expect(readReport(message, own)).toEqual({ status: 'confirm', change })
+      expect(supportsChange(message, change, own)).toBe(true)
+    })
+
+    it.each(['1 號車壞了，車和餐點都沒事', '1 號車壞了，沒事了', '1 號車壞了，餐點沒事，車也修好了', '1 號車沒事，餐點沒事', 'Van 1 broke down, the van and the food are fine', "Van 1 broke down, it's fine now", 'Van 1 broke down, food is fine, fixed now', 'Food is fine'])(
+      'still hears that the van is fine: %s', message => {
+        expect(readReport(message, own)).toEqual({ status: 'clarify', question: expect.stringMatching(/已經解決|already over/u) })
+        expect(supportsChange(message, out, own)).toBe(false)
+      })
+
+    it('keeps how long donated food stays good', () => {
+      for (const message of ['30 meals donated, ready now, good for 60 minutes', '捐 30 份餐，現在可取，餐點 60 分鐘後會壞掉', '捐 30 份餐，現在可取，可放 60 分鐘，餐點沒問題']) {
+        expect(readReport(message, own), message).toEqual({ status: 'confirm', change: { type: 'donation', meals: 30, readyIn: 0, usableFor: 60 } })
+      }
+    })
+  })
+
   it('reads the simulated sites exactly as before', () => {
     const { vans, sites } = createWorld()
     const demo = { vans: vans.map(({ id }) => ({ id })), sites: sites.map(({ id, name }) => ({ id, name })) }
