@@ -28,20 +28,28 @@ function separatorOf(source: string) {
   return ['\t', ';', ','].reduce((best, mark) => first.split(mark).length > first.split(best).length ? mark : best)
 }
 
-/** Splits comma, tab or semicolon separated text, with quoted cells. `line` is the row number a spreadsheet shows. */
+/** Splits comma, tab or semicolon separated text. `quotes` says which cells had quotes, and `line` is the row number a spreadsheet shows. */
 export function readTable(text: string) {
   const source = text.replace(/^\ufeff/u, '')
   const separator = separatorOf(source)
-  const rows: { line: number; cells: string[] }[] = []
+  const rows: { line: number; cells: string[]; quotes: boolean[] }[] = []
   let cells: string[] = []
+  let quotes: boolean[] = []
   let cell = ''
   let quoted = false
+  let hadQuotes = false
   let line = 1
-  const endRow = () => {
-    cells.push(cell)
-    if (cells.some(value => value.trim())) rows.push({ line, cells: cells.map(value => value.trim()) })
-    cells = []
+  const endCell = () => {
+    cells.push(cell.trim())
+    quotes.push(hadQuotes)
     cell = ''
+    hadQuotes = false
+  }
+  const endRow = () => {
+    endCell()
+    if (cells.some(Boolean)) rows.push({ line, cells, quotes })
+    cells = []
+    quotes = []
     line++
   }
   for (let index = 0; index < source.length; index++) {
@@ -50,8 +58,8 @@ export function readTable(text: string) {
       if (character !== '"') cell += character
       else if (source[index + 1] === '"') { cell += '"'; index++ }
       else quoted = false
-    } else if (character === '"' && !cell.trim()) { quoted = true; cell = '' }
-    else if (character === separator) { cells.push(cell); cell = '' }
+    } else if (character === '"' && !cell.trim()) { quoted = hadQuotes = true; cell = '' }
+    else if (character === separator) endCell()
     else if (character === '\n' || character === '\r') {
       if (character === '\r' && source[index + 1] === '\n') index++
       endRow()
@@ -127,7 +135,7 @@ export function importSites(text: string, setup: Setup, locate: (point: Point) =
   const { sites } = result.setup
   const seen = new Map<string, number>()
 
-  for (const { line, cells } of rows) {
+  for (const { line, cells, quotes } of rows) {
     // A leading quote only keeps spreadsheets from running a cell as a formula.
     const read = (column: Column) => (cells[position[column]] ?? '').replace(/^'(?=[=+\-@])/u, '')
     const given = read('name')
@@ -147,12 +155,12 @@ export function importSites(text: string, setup: Setup, locate: (point: Point) =
     else if (seen.has(nameKey(given))) fail('name', 'repeated', { value: String(seen.get(nameKey(given))) })
     seen.set(nameKey(given), seen.get(nameKey(given)) ?? line)
 
-    // Without quotes "1,000" becomes two cells, and one meal would be read.
-    const next = cells[position.meals + 1] ?? ''
-    const split = cells.slice(header.cells.length).some(Boolean) ||
-      commas && /^[1-9]\d{0,2}$/u.test(read('meals')) && (next === '000' || position.opens === position.meals + 1 && /^\d{3}$/u.test(next) && (next < '600' || read('meals').length === 1))
+    // Without quotes "1,000" becomes two cells, and one meal would be read. Quotes around either cell settle that they are two.
+    const [first, next] = [position.meals, position.meals + 1].map(at => (cells[at] ?? '').normalize('NFKC'))
+    const divided = commas && !quotes[position.meals] && !quotes[position.meals + 1] && /^[1-9]\d{0,2}$/u.test(first) &&
+      (next === '000' || position.opens === position.meals + 1 && /^\d{3}$/u.test(next) && (next < '600' || first.length === 1))
     const meals = number(read('meals'), limits.siteMeals)
-    if (split) fail('meals', 'split')
+    if (divided || cells.slice(header.cells.length).some(Boolean)) fail('meals', 'split', { value: divided ? `${first},${next}` : '' })
     else if (meals === undefined) fail('meals', read('meals') ? 'number' : 'empty')
     const share = read('low_income_percent') ? number(read('low_income_percent').replace(/[%％]$/u, ''), 100, true) : before?.lowIncome ?? null
     if (share === undefined) fail('low_income_percent', 'percent')

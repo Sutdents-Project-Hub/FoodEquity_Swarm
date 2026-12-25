@@ -36,7 +36,10 @@ function problemText({ code, column, value }: Problem, { t, n }: Words) {
   switch (code) {
     case 'missing': return t(`There is no “${label}” column. The first row must hold the column names.`, `找不到「${label}」欄。第一列要放欄位名稱。`)
     case 'twice': return t(`Two columns both look like “${label}”: ${value}. Rename or remove one of them.`, `有兩欄都像是「${label}」：${value}。請改掉或刪掉其中一欄。`)
-    case 'split': return t('This row has more cells than expected. A number with a comma needs quotes, like "1,000".', '這一列多了幾格。數字裡有逗號時要加引號，例如 "1,000"。')
+    case 'split': return short
+      ? t(`“${short}” could be one number or two cells. For one number, add quotes: "${short}". If the second part is a time, write it like 9:00.`,
+        `「${short}」可能是一個數字，也可能是兩格。如果是一個數字，請加引號："${short}"。如果後半是時間，請寫成像 9:00 這樣。`)
+      : t('This row has more cells than columns. A number with a comma needs quotes, like "1,000".', '這一列的格子比欄位多。數字裡有逗號時要加引號，例如 "1,000"。')
     case 'empty': return column === 'neighbourhood' ? t('Add a neighbourhood, or lat and lng.', '請填社區，或填經緯度。') : t(`The ${label} cell is empty.`, `「${label}」是空的。`)
     case 'number': return t(`“${short}” in ${label} is not a whole number from 0 to ${n(limits.siteMeals)}.`, `「${label}」的「${short}」不是 0 到 ${n(limits.siteMeals)} 的整數。`)
     case 'percent': return t(`“${short}” in ${label} is not a number from 0 to 100.`, `「${label}」的「${short}」不是 0 到 100 的數字。`)

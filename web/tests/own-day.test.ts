@@ -286,6 +286,16 @@ describe('sites from a spreadsheet', () => {
     expect(brief(hours)).toEqual(['2 meals split', '3 meals split', '6 meals split'])
   })
 
+  it('takes quoted cells as they are, and asks about full-width digits like about plain ones', () => {
+    const quoted = read('name,area,meals,opens,closes\nA,Annex,"5","900",1200\nB,Annex,５,９００,1200\nC,Annex,5,"900",1200\nD,Annex,"5",900,1200\nE,Annex,5,900,1200\nF,Annex,5,09:00,1200')
+    expect(quoted.setup.sites.map(site => [site.name, site.meals, site.opens, site.closes])).toEqual(['A', 'C', 'D', 'F'].map(name => [name, 5, 540, 720]))
+    expect(quoted.problems.map(({ line, code, value }) => [line, code, value])).toEqual([[3, 'split', '5,900'], [6, 'split', '5,900']])
+
+    const notes = read('name,area,meals,notes\nA,Annex,1,000\nB,Annex,１,０００\nC,Annex,１，０００,\nD,Annex,"1,000",x\nE,Annex,"1","000"\nF,Annex,１,５,x')
+    expect(notes.setup.sites.map(site => [site.name, site.meals])).toEqual([['C', 1000], ['D', 1000], ['E', 1]])
+    expect(notes.problems.map(({ line, code, value }) => [line, code, value])).toEqual([[2, 'split', '1,000'], [3, 'split', '1,000'], [7, 'split', '']])
+  })
+
   it('asks which column counts when two have the same meaning', () => {
     for (const header of ['name,area,meals,meals', 'name,area,meals,People']) expect(brief(read(`${header}\nA,Annex,12,120`))).toEqual(['1 meals twice'])
     expect(brief(read('name,area,meals,notes\nA,Annex,12,120\nB,Annex,1,000'))).toEqual(['3 meals split'])

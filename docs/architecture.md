@@ -55,7 +55,7 @@ The rows about routes came from trying real-looking lists. The basic routing fil
 
 `findStops` lists what must be filled in or fixed before planning. `findWarnings` names what will leave people waiting: a site no van can reach while it is open, food that expires on the way, or too little food or space.
 
-Site lists come in as comma, semicolon or tab separated text with English or Chinese column names. A row with a problem is left out and explained by row and column. The other rows go in. Nothing is guessed: `1,000` is a number of meals, but `1,5` and `10%` are not, and `08:01:99` is not a time. A row where a comma without quotes split a number in two is refused, and so is a table with two columns for the same thing. A name that already exists updates that site. An unknown neighbourhood gets up to three close names to pick from. Cells are only ever shown as text, and an exported cell that starts like a formula gets a leading apostrophe.
+Site lists come in as comma, semicolon or tab separated text with English or Chinese column names. A row with a problem is left out and explained by row and column. The other rows go in. Nothing is guessed: `1,000` is a number of meals, but `1,5` and `10%` are not, and `08:01:99` is not a time. A row where a comma without quotes may have split a number in two is refused, with how to write either meaning. Cells in quotes are taken as they are. A table with two columns for the same thing is refused too. A name that already exists updates that site. An unknown neighbourhood gets up to three close names to pick from. Cells are only ever shown as text, and an exported cell that starts like a formula gets a leading apostrophe.
 
 | Key in local storage | Holds |
 | --- | --- |
