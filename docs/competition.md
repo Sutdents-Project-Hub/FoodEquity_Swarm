@@ -23,7 +23,7 @@ Each criterion counts for 25%. Technical Execution also asks how much the team b
 4. Choose **Weighted shares**. Watch Review return the first draft for going over the $450 spending limit, which is set low for the demo and applies only after a setback. Then decide between two equal buttons, each saying how many people wait, how many meals are thrown away and what it costs. **Approve the revised plan** sends the vans out. **Raise the limit** checks the first draft again, and you still press **Approve dispatch** after that.
 5. Select **Open driver view**, then **Delivered** to confirm the first stop and fill its plate on the driver map.
 
-The same five steps are the video. Record at normal speed, start on the problem and keep it under three minutes.
+The [video](genhacks/video/Demo.mp4) highlights key decisions in this workflow. Some waits are shortened.
 
 ## Questions people ask
 
@@ -47,11 +47,10 @@ Check the current rules on [Devpost](https://genhacks-open.devpost.com/rules) be
 | What to submit | Devpost page, one track, public code link, video of up to three minutes on YouTube or Vimeo with embedding on, every teammate added |
 | AI coding tools | Allowed, confirmed by the team mentor on 24 December 2026. Say on the submission page how they were used. |
 
-## Before submitting
+## GenHacks 2026 materials
 
-- [ ] Say that AI coding tools wrote much of the code, interface and documentation, and describe what each student decided, built or tested
-- [ ] Credit data, fonts, libraries and models
-- [ ] Every number in the page and video matches `web/bench/results`
-- [ ] Simulated content is called simulated
-- [ ] The live link works in a private window and on a phone
-- [ ] The text is in the students' own words
+The [project story](devpost.md) includes the track, methods, results, limitations, team roles, tool credits and gallery. The [technical report](genhacks/Technical_Report.pdf) gives the supporting evidence.
+
+The [demo film](genhacks/video/Demo.mp4) runs 2:06 at 1080p. [English captions](genhacks/video/Demo.srt) and the [edited narration](genhacks/video/Narration.m4a) follow the same timeline.
+
+The project description distinguishes recorded tests from example data. Devpost handles individual team membership and the embedded video link. The repository contains the source and the downloadable film.

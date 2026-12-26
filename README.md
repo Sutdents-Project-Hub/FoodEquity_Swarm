@@ -2,6 +2,8 @@
 
 **FoodEquity Swarm helps a food bank decide who gets meals first when a delivery goes wrong, and shows who would still be waiting.**
 
+[Watch the demo · 2:06](docs/genhacks/video/Demo.mp4) · [Read the story](docs/devpost.md) · [Technical report](docs/genhacks/Technical_Report.pdf) · [English captions](docs/genhacks/video/Demo.srt)
+
 ![FoodEquity Swarm's Toronto delivery map and site list](docs/images/today.jpg)
 
 ## Overview
