@@ -14,7 +14,7 @@ Built for GenHacks 2026, track Healthcare & Environmental. The demo follows one 
 
 In October 2026, thieves put seven of Second Harvest's food trucks out of service in Toronto. In January 2026, vandalism had already stopped four of its trucks, and about 20,000 pounds of food did not reach its charities. Sources are under [References](#references).
 
-A dispatcher fixes a morning like that by phone. Every quick fix also decides who goes without, and nobody sees that choice. Route tools let you set priorities, but the choice sits in the settings. [Why this matters](docs/market.md) has the numbers, the existing tools and what counts against us.
+On a morning like that, every quick fix also decides who goes without. We put that choice on the screen before anyone approves a plan. [Why this matters](docs/market.md) has the numbers, the existing tools and what counts against us.
 
 ## Solution
 
@@ -143,7 +143,7 @@ Results charts read the recorded benchmark in `web/bench/results`: three rules, 
 - On the demo day, sites, demand, routes, cost, timing and delivery receipts are simulated. Neighbourhood boundaries and profiles are real.
 - On your own day, drive times and costs are still estimates. There are no road distances or live traffic.
 - The low-income group is simulated from census rates. It stands in for whichever group a food bank chooses to put first.
-- A real dispatcher may move stops by phone, which would make the gain from replanning smaller. We have not tested that.
+- A real dispatcher may move stops by phone, which could make the gain from replanning smaller. We have not tested that.
 - The app does not dispatch vehicles, track them live, or store information about individual guests.
 
 ## Future development
